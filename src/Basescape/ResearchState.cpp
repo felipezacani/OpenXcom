@@ -193,7 +193,7 @@ void ResearchState::lstResearchMousePress(Action *action)
 	if (_game->isCtrlPressed())
 		change = Options::oxceResearchScrollSpeedWithCtrl;
 
-	if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP)
+	if (action->getDetails()->button.button == MOUSE_WHEEL_UP)
 	{
 		change = std::min(change, _base->getAvailableScientists());
 		change = std::min(change, _base->getFreeLaboratories());
@@ -205,7 +205,7 @@ void ResearchState::lstResearchMousePress(Action *action)
 			fillProjectList(_lstResearch->getScroll());
 		}
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN)
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN)
 	{
 		ResearchProject *selectedProject = _base->getResearch()[_lstResearch->getSelectedRow()];
 		change = std::min(change, selectedProject->getAssigned());

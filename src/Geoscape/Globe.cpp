@@ -1951,11 +1951,11 @@ void Globe::mouseRelease(Action *action, State *state)
  */
 void Globe::mouseClick(Action *action, State *state)
 {
-	if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP)
+	if (action->getDetails()->button.button == MOUSE_WHEEL_UP)
 	{
 		zoomIn();
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN)
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN)
 	{
 		zoomOut();
 	}

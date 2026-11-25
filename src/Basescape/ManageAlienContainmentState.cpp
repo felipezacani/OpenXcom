@@ -511,7 +511,7 @@ void ManageAlienContainmentState::lstItemsLeftArrowClick(Action *action)
 void ManageAlienContainmentState::lstItemsMousePress(Action *action)
 {
 	_sel = _lstAliens->getSelectedRow();
-	if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP)
+	if (action->getDetails()->button.button == MOUSE_WHEEL_UP)
 	{
 		_timerInc->stop();
 		_timerDec->stop();
@@ -521,7 +521,7 @@ void ManageAlienContainmentState::lstItemsMousePress(Action *action)
 			increaseByValue(Options::changeValueByMouseWheel);
 		}
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN)
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN)
 	{
 		_timerInc->stop();
 		_timerDec->stop();

@@ -200,11 +200,11 @@ void ScrollBar::mousePress(Action *action, State *state)
 		}
 		_pressed = true;
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP)
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_UP)
 	{
 		_list->scrollUp(false, true);
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN)
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN)
 	{
 		_list->scrollDown(false, true);
 	}

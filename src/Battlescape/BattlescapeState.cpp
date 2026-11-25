@@ -2709,11 +2709,11 @@ inline void BattlescapeState::handle(Action *action)
 
 			if (Options::oxceThumbButtons && action->getDetails()->type == SDL_MOUSEBUTTONDOWN)
 			{
-				if (action->getDetails()->button.button == SDL_BUTTON_X1)
+				if (action->getDetails()->button.button == MOUSE_BUTTON_X1)
 				{
 					btnNextSoldierClick(action);
 				}
-				else if (action->getDetails()->button.button == SDL_BUTTON_X2)
+				else if (action->getDetails()->button.button == MOUSE_BUTTON_X2)
 				{
 					btnPrevSoldierClick(action);
 				}

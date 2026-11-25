@@ -700,11 +700,11 @@ void UnitInfoState::handle(Action *action)
 		}
 		if (Options::oxceThumbButtons)
 		{
-			if (action->getDetails()->button.button == SDL_BUTTON_X1)
+			if (action->getDetails()->button.button == MOUSE_BUTTON_X1)
 			{
 				if (!_mindProbe) btnNextClick(action);
 			}
-			else if (action->getDetails()->button.button == SDL_BUTTON_X2)
+			else if (action->getDetails()->button.button == MOUSE_BUTTON_X2)
 			{
 				if (!_mindProbe) btnPrevClick(action);
 			}

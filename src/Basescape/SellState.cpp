@@ -999,7 +999,7 @@ void SellState::lstItemsRightArrowClick(Action *action)
 void SellState::lstItemsMousePress(Action *action)
 {
 	_sel = _lstItems->getSelectedRow();
-	if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP)
+	if (action->getDetails()->button.button == MOUSE_WHEEL_UP)
 	{
 		_timerInc->stop();
 		_timerDec->stop();
@@ -1009,7 +1009,7 @@ void SellState::lstItemsMousePress(Action *action)
 			changeByValue(Options::changeValueByMouseWheel, 1);
 		}
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN)
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN)
 	{
 		_timerInc->stop();
 		_timerDec->stop();

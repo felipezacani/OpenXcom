@@ -626,7 +626,7 @@ void CraftEquipmentState::lstEquipmentRightArrowClick(Action *action)
 void CraftEquipmentState::lstEquipmentMousePress(Action *action)
 {
 	_sel = _lstEquipment->getSelectedRow();
-	if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP)
+	if (action->getDetails()->button.button == MOUSE_WHEEL_UP)
 	{
 		_timerRight->stop();
 		_timerLeft->stop();
@@ -636,7 +636,7 @@ void CraftEquipmentState::lstEquipmentMousePress(Action *action)
 			moveRightByValue(Options::changeValueByMouseWheel);
 		}
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN)
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN)
 	{
 		_timerRight->stop();
 		_timerLeft->stop();

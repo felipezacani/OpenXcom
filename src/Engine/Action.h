@@ -25,6 +25,15 @@ namespace OpenXcom
 class InteractiveSurface;
 
 /**
+ * Mouse buttons that SDL numbers differently between versions.
+ * The engine uses the SDL 1.2 numbering, where the wheel is reported as buttons.
+ */
+const Uint8 MOUSE_WHEEL_UP = 4;
+const Uint8 MOUSE_WHEEL_DOWN = 5;
+const Uint8 MOUSE_BUTTON_X1 = 6;
+const Uint8 MOUSE_BUTTON_X2 = 7;
+
+/**
  * Container for all the information associated with a
  * given user action, like mouse clicks, key presses, etc.
  * @note Called action because event is reserved.

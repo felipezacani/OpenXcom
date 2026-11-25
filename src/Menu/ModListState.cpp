@@ -465,7 +465,7 @@ void ModListState::lstModsMousePress(Action *action)
 		return;
 	unsigned int row = _lstMods->getSelectedRow();
 	size_t numMods = _mods.size();
-	if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP &&
+	if (action->getDetails()->button.button == MOUSE_WHEEL_UP &&
 		row > 0)
 	{
 		if (action->getAbsoluteXMouse() >= _lstMods->getArrowsLeftEdge() &&
@@ -474,7 +474,7 @@ void ModListState::lstModsMousePress(Action *action)
 			moveModUp(action, row);
 		}
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN &&
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN &&
 			 0 < numMods && INT_MAX >= numMods && row < numMods - 1)
 	{
 		if (action->getAbsoluteXMouse() >= _lstMods->getArrowsLeftEdge() &&

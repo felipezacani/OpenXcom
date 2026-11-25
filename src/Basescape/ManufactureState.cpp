@@ -273,7 +273,7 @@ void ManufactureState::lstManufactureMousePress(Action *action)
 	if (_game->isCtrlPressed())
 		change = Options::oxceManufactureScrollSpeedWithCtrl;
 
-	if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP)
+	if (action->getDetails()->button.button == MOUSE_WHEEL_UP)
 	{
 		Production *selectedProject = _base->getProductions()[_lstManufacture->getSelectedRow()];
 		int availableWorkSpace = _base->getFreeWorkshops();
@@ -291,7 +291,7 @@ void ManufactureState::lstManufactureMousePress(Action *action)
 			fillProductionList(_lstManufacture->getScroll());
 		}
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN)
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN)
 	{
 		Production *selectedProject = _base->getProductions()[_lstManufacture->getSelectedRow()];
 		change = std::min(change, selectedProject->getAssignedEngineers());

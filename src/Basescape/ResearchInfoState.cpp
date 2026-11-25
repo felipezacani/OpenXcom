@@ -230,8 +230,8 @@ void ResearchInfoState::setAssignedScientist()
  */
 void ResearchInfoState::handleWheel(Action *action)
 {
-	if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP) moreByValue(Options::changeValueByMouseWheel);
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN) lessByValue(Options::changeValueByMouseWheel);
+	if (action->getDetails()->button.button == MOUSE_WHEEL_UP) moreByValue(Options::changeValueByMouseWheel);
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN) lessByValue(Options::changeValueByMouseWheel);
 }
 
 /**

@@ -81,8 +81,8 @@ namespace OpenXcom
 			add(button, "button1", "ufopaedia");
 
 			button->onMouseClick((ActionHandler)&UfopaediaStartState::btnSectionClick);
-			button->onMousePress((ActionHandler)&UfopaediaStartState::btnScrollUpClick, SDL_BUTTON_WHEELUP);
-			button->onMousePress((ActionHandler)&UfopaediaStartState::btnScrollDownClick, SDL_BUTTON_WHEELDOWN);
+			button->onMousePress((ActionHandler)&UfopaediaStartState::btnScrollUpClick, MOUSE_WHEEL_UP);
+			button->onMousePress((ActionHandler)&UfopaediaStartState::btnScrollDownClick, MOUSE_WHEEL_DOWN);
 
 			_btnSections.push_back(button);
 		}

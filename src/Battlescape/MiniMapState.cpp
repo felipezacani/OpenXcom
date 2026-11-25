@@ -105,11 +105,11 @@ void MiniMapState::handle(Action *action)
 	State::handle(action);
 	if (action->getDetails()->type == SDL_MOUSEBUTTONDOWN)
 	{
-		if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP)
+		if (action->getDetails()->button.button == MOUSE_WHEEL_UP)
 		{
 			btnLevelUpClick(action);
 		}
-		else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN)
+		else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN)
 		{
 			btnLevelDownClick(action);
 		}

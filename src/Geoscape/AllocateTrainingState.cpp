@@ -548,7 +548,7 @@ void AllocateTrainingState::lstSoldiersMousePress(Action *action)
 		return;
 	unsigned int row = _lstSoldiers->getSelectedRow();
 	size_t numSoldiers = _base->getSoldiers()->size();
-	if (action->getDetails()->button.button == SDL_BUTTON_WHEELUP &&
+	if (action->getDetails()->button.button == MOUSE_WHEEL_UP &&
 		row > 0)
 	{
 		if (action->getAbsoluteXMouse() >= _lstSoldiers->getArrowsLeftEdge() &&
@@ -557,7 +557,7 @@ void AllocateTrainingState::lstSoldiersMousePress(Action *action)
 			moveSoldierUp(action, row);
 		}
 	}
-	else if (action->getDetails()->button.button == SDL_BUTTON_WHEELDOWN &&
+	else if (action->getDetails()->button.button == MOUSE_WHEEL_DOWN &&
 		0 < numSoldiers && INT_MAX >= numSoldiers && row < numSoldiers - 1)
 	{
 		if (action->getAbsoluteXMouse() >= _lstSoldiers->getArrowsLeftEdge() &&
