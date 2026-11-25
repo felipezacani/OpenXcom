@@ -21,7 +21,6 @@
 #include "ShaderMove.h"
 #include <vector>
 #include <algorithm>
-#include <SDL_gfxPrimitives.h>
 #include <SDL_image.h>
 #include "../lodepng.h"
 #include "Palette.h"
@@ -793,7 +792,41 @@ void Surface::drawRect(Sint16 x, Sint16 y, Sint16 w, Sint16 h, Uint8 color)
  */
 void Surface::drawLine(Sint16 x1, Sint16 y1, Sint16 x2, Sint16 y2, Uint8 color)
 {
-	lineColor(_surface.get(), x1, y1, x2, y2, Palette::getRGBA(getPalette(), color));
+	// Same stepping as SDL_gfx, so lines keep their exact shape.
+	int dx = std::abs(x2 - x1) + 1;
+	int dy = std::abs(y2 - y1) + 1;
+	int stepX = (x2 >= x1) ? 1 : -1;
+	int stepY = (y2 >= y1) ? 1 : -1;
+	int x = x1;
+	int y = y1;
+	int error = 0;
+
+	if (dx >= dy)
+	{
+		for (int i = 0; i < dx; ++i, x += stepX)
+		{
+			setPixel(x, y, color);
+			error += dy;
+			if (error >= dx)
+			{
+				error -= dx;
+				y += stepY;
+			}
+		}
+	}
+	else
+	{
+		for (int i = 0; i < dy; ++i, y += stepY)
+		{
+			setPixel(x, y, color);
+			error += dx;
+			if (error >= dy)
+			{
+				error -= dy;
+				x += stepX;
+			}
+		}
+	}
 }
 
 /**
@@ -805,45 +838,124 @@ void Surface::drawLine(Sint16 x1, Sint16 y1, Sint16 x2, Sint16 y2, Uint8 color)
  */
 void Surface::drawCircle(Sint16 x, Sint16 y, Sint16 r, Uint8 color)
 {
-	filledCircleColor(_surface.get(), x, y, r, Palette::getRGBA(getPalette(), color));
-}
+	if (r < 0)
+	{
+		return;
+	}
 
-/**
- * Draws a filled polygon on the surface.
- * @param x Array of x coordinates.
- * @param y Array of y coordinates.
- * @param n Number of points.
- * @param color Color of the polygon.
- */
-void Surface::drawPolygon(Sint16 *x, Sint16 *y, int n, Uint8 color)
-{
-	filledPolygonColor(_surface.get(), x, y, n, Palette::getRGBA(getPalette(), color));
+	// Midpoint circle with the same row rules as SDL_gfx, so the shape is unchanged.
+	int cx = 0;
+	int cy = r;
+	int lastCy = -1;
+	int df = 1 - r;
+	int dE = 3;
+	int dSE = 5 - 2 * r;
+
+	while (cx <= cy)
+	{
+		if (cy != lastCy)
+		{
+			drawRect(x - cx, y - cy, 2 * cx + 1, 1, color);
+			drawRect(x - cx, y + cy, 2 * cx + 1, 1, color);
+			lastCy = cy;
+		}
+		drawRect(x - cy, y - cx, 2 * cy + 1, 1, color);
+		drawRect(x - cy, y + cx, 2 * cy + 1, 1, color);
+
+		if (df < 0)
+		{
+			df += dE;
+			dSE += 2;
+		}
+		else
+		{
+			df += dSE;
+			dSE += 4;
+			--cy;
+		}
+		dE += 2;
+		++cx;
+	}
 }
 
 /**
  * Draws a textured polygon on the surface.
+ * The texture is tiled from the surface's origin and its color 0 is transparent.
  * @param x Array of x coordinates.
  * @param y Array of y coordinates.
  * @param n Number of points.
  * @param texture Texture for polygon.
- * @param dx X offset of texture relative to the screen.
- * @param dy Y offset of texture relative to the screen.
  */
-void Surface::drawTexturedPolygon(Sint16 *x, Sint16 *y, int n, Surface *texture, int dx, int dy)
+void Surface::drawTexturedPolygon(Sint16 *x, Sint16 *y, int n, Surface *texture)
 {
-	texturedPolygon(_surface.get(), x, y, n, texture->getSurface(), dx, dy);
-}
+	if (n < 3)
+	{
+		return;
+	}
 
-/**
- * Draws a text string on the surface.
- * @param x X coordinate in pixels.
- * @param y Y coordinate in pixels.
- * @param s Character string to draw.
- * @param color Color of string.
- */
-void Surface::drawString(Sint16 x, Sint16 y, const char *s, Uint8 color)
-{
-	stringColor(_surface.get(), x, y, s, Palette::getRGBA(getPalette(), color));
+	// Scanline fill with the same 16.16 fixed point edge rules as SDL_gfx,
+	// so neighbouring polygons on the globe still meet without gaps or overlaps.
+	auto fixedToInt = [](int value) { return (value >> 16) + ((value & 32768) >> 15); };
+	const int minY = *std::min_element(y, y + n);
+	const int maxY = *std::max_element(y, y + n);
+	std::vector<int> crossings;
+	crossings.reserve(n);
+
+	for (int row = std::max(minY, 0); row <= std::min(maxY, getHeight() - 1); ++row)
+	{
+		crossings.clear();
+		for (int i = 0; i < n; ++i)
+		{
+			int prev = (i == 0) ? n - 1 : i - 1;
+			int x1 = x[prev], y1 = y[prev];
+			int x2 = x[i], y2 = y[i];
+			if (y1 == y2)
+			{
+				continue;
+			}
+			if (y1 > y2)
+			{
+				std::swap(x1, x2);
+				std::swap(y1, y2);
+			}
+			if ((row >= y1 && row < y2) || (row == maxY && row > y1 && row <= y2))
+			{
+				crossings.push_back(((65536 * (row - y1)) / (y2 - y1)) * (x2 - x1) + 65536 * x1);
+			}
+		}
+		std::sort(crossings.begin(), crossings.end());
+
+		for (size_t i = 0; i + 1 < crossings.size(); i += 2)
+		{
+			int left = fixedToInt(crossings[i] + 1);
+			int right = fixedToInt(crossings[i + 1] - 1);
+			if (left > right)
+			{
+				std::swap(left, right);
+			}
+			left = std::max(left, 0);
+			right = std::min(right, getWidth() - 1);
+			if (left > right)
+			{
+				continue;
+			}
+
+			const int textureWidth = texture->getWidth();
+			const Uint8 *src = texture->getRaw(0, row % texture->getHeight());
+			Uint8 *dest = getRaw(0, row);
+			for (int col = left, textureX = left % textureWidth; col <= right; ++col)
+			{
+				if (src[textureX] != 0)
+				{
+					dest[col] = src[textureX];
+				}
+				if (++textureX == textureWidth)
+				{
+					textureX = 0;
+				}
+			}
+		}
+	}
 }
 
 /**

@@ -8,14 +8,13 @@ The dependencies you require are following:
 - cmake, version 3.12.0 or later
 - SDL (libsdl1.2)
 - SDL_mixer (libsdl-mixer1.2)
-- SDL_gfx (libsdl-gfx1.2), version 2.0.22 or later
 - SDL_image (libsdl-image1.2)
 
 CMake is used to configure the project. Download it [manually](https://cmake.org/download/) or install it with [Homebrew](https://brew.sh) (`brew install cmake`).
 
 The easiest way of getting library dependencies is [MacPorts](https://www.macports.org/):
 ```sh
-port -N install libsdl -compat +legacy libsdl_gfx libsdl_image libsdl_mixer
+port -N install libsdl -compat +legacy libsdl_image libsdl_mixer
 ```
 
 Following instructions assume MacPorts is installed in default prefix `/opt/local`. If you installed ports into different location, replace it.

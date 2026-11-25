@@ -116,18 +116,6 @@ SDL_Color *Palette::getColors(int offset) const
 	return _colors + offset;
 }
 
-/**
- * Converts an SDL_Color struct into an hexadecimal RGBA color value.
- * Mostly used for operations with SDL_gfx that require colors in this format.
- * @param pal Requested palette.
- * @param color Requested color in the palette.
- * @return Hexadecimal RGBA value.
- */
-Uint32 Palette::getRGBA(SDL_Color* pal, Uint8 color)
-{
-	return ((Uint32) pal[color].r << 24) | ((Uint32) pal[color].g << 16) | ((Uint32) pal[color].b << 8) | (Uint32) 0xFF;
-}
-
 void Palette::savePal(const std::string &file) const
 {
 	std::stringstream out;

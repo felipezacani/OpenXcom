@@ -43,7 +43,7 @@ sudo apt-get install \
     unzip \
     wget \
     xz-utils;
-make MXE_TARGETS="x86_64-w64-mingw32.static i686-w64-mingw32.static" JOBS=8 sdl sdl_gfx sdl_mixer sdl_image
+make MXE_TARGETS="x86_64-w64-mingw32.static i686-w64-mingw32.static" JOBS=8 sdl sdl_mixer sdl_image
 make MXE_TARGETS="x86_64-w64-mingw32.static i686-w64-mingw32.static" MXE_PLUGIN_DIRS=plugins/gcc14 JOBS=8 gcc
 
 cd ..

@@ -21,7 +21,6 @@ DEPEND="
 	dev-cpp/yaml-cpp
 	media-libs/libsdl
 	media-libs/sdl-mixer
-	media-libs/sdl-gfx
 	media-libs/sdl-image
 	virtual/opengl
 "
