@@ -39,7 +39,6 @@ class BuildNewBaseState : public State
 private:
 	Base *_base;
 	Globe *_globe;
-	InteractiveSurface *_btnRotateLeft, *_btnRotateRight, *_btnRotateUp, *_btnRotateDown, *_btnZoomIn, *_btnZoomOut;
 	Window *_window;
 	Text *_txtTitle;
 	TextButton *_btnCancel;
@@ -57,6 +56,8 @@ public:
 	void init() override;
 	/// Runs the timer.
 	void think() override;
+	/// The globe is played with the cursor, not a button focus.
+	bool usesControllerFocus() const override { return false; }
 	/// Handles actions.
 	void handle(Action *action) override;
 	/// Handler for clicking the globe.
@@ -83,12 +84,8 @@ public:
 	void btnRotateDownRelease(Action *action);
 	/// Handler for left-clicking the Zoom In icon.
 	void btnZoomInLeftClick(Action *action);
-	/// Handler for right-clicking the Zoom In icon.
-	void btnZoomInRightClick(Action *action);
 	/// Handler for left-clicking the Zoom Out icon.
 	void btnZoomOutLeftClick(Action *action);
-	/// Handler for right-clicking the Zoom Out icon.
-	void btnZoomOutRightClick(Action *action);
 	/// Handler for clicking the Cancel button.
 	void btnCancelClick(Action *action);
 	/// Let the state know the window has been resized.

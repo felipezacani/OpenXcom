@@ -70,7 +70,11 @@ public:
 	/// Checks if the surface can take the controller focus.
 	virtual bool isControllerFocusable() const;
 	/// Shows or hides the controller focus on this surface.
-	void setControllerFocus(bool focus);
+	virtual void setControllerFocus(bool focus);
+	/// Moves the controller focus within the surface, if it has parts to move through.
+	virtual bool moveControllerFocusWithin(int dx, int dy);
+	/// Gets where the controller clicks the surface.
+	virtual void getControllerClickPoint(int &x, int &y) const;
 	/// Unpresses the surface.
 	virtual void unpress(State *state);
 	/// Hooks an action handler to a mouse click on the surface.

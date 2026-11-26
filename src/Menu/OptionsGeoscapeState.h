@@ -41,8 +41,6 @@ private:
 	Slider *_slrScrollSpeed, *_slrDogfightSpeed, *_slrClockSpeed;
 	Text *_txtGlobeDetails;
 	ToggleTextButton *_btnGlobeCountries, *_btnGlobeRadars, *_btnGlobePaths;
-	Text *_txtOptions;
-	ToggleTextButton *_btnShowFunds;
 public:
 	/// Creates the Geoscape Options state.
 	OptionsGeoscapeState(OptionsOrigin origin);
@@ -62,8 +60,6 @@ public:
 	void btnGlobeRadarsClick(Action *action);
 	/// Handler for clicking the Flight Paths button.
 	void btnGlobePathsClick(Action *action);
-	/// Handler for clicking the Show Funds button.
-	void btnShowFundsClick(Action *action);
 };
 
 }

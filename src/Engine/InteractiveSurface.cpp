@@ -240,6 +240,29 @@ void InteractiveSurface::setControllerFocus(bool focus)
 }
 
 /**
+ * Moves the controller focus within the surface, for surfaces made of
+ * parts like rows. Plain surfaces have nothing to move through.
+ * @param dx Horizontal direction, -1 for left, 1 for right.
+ * @param dy Vertical direction, -1 for up, 1 for down.
+ * @return True if the focus moved, false if it should leave the surface.
+ */
+bool InteractiveSurface::moveControllerFocusWithin(int, int)
+{
+	return false;
+}
+
+/**
+ * Gets where the controller clicks the surface: its center.
+ * @param x Horizontal screen position.
+ * @param y Vertical screen position.
+ */
+void InteractiveSurface::getControllerClickPoint(int &x, int &y) const
+{
+	x = getX() + getWidth() / 2;
+	y = getY() + getHeight() / 2;
+}
+
+/**
  * Simulates a "mouse button release". Used in circumstances
  * where the surface is unpressed without user input.
  * @param state Pointer to running state.

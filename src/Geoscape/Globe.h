@@ -78,6 +78,8 @@ private:
 	Uint32 _mouseScrollingStartTime;
 	int _totalMouseMoveX, _totalMouseMoveY;
 	bool _mouseMovedOverThreshold;
+	bool _controllerSpinning;
+	Uint64 _lastControllerMove;
 
 	/// Sets the globe zoom factor.
 	void setZoom(size_t zoom);
@@ -135,12 +137,18 @@ public:
 	void rotateStopLon();
 	/// Stops latitude rotation of the globe.
 	void rotateStopLat();
+	/// Sets the rotation speed, as a fraction of the normal speed.
+	void setRotation(double lon, double lat);
 	/// Zooms the globe in.
 	void zoomIn();
 	/// Zooms the globe out.
 	void zoomOut();
 	/// Zooms the globe minimum.
 	void zoomMin();
+	/// Zooms the globe smoothly by a factor.
+	void zoomSmoothly(double factor);
+	/// Spins and zooms the globe with a controller.
+	void moveWithController();
 	/// Zooms the globe maximum.
 	void zoomMax();
 	/// Saves the zoom level for dogfights.

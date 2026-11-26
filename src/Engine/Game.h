@@ -55,7 +55,7 @@ private:
 	FpsCounter *_fpsCounter;
 	bool _mouseActive, _controllerActive;
 	int _heldX, _heldY, _stickX, _stickY;
-	Uint64 _nextFocusRepeat;
+	Uint64 _nextFocusRepeat, _lastCursorMove;
 	unsigned int _timeOfLastFrame;
 	int _timeUntilNextFrame;
 	bool _ctrl, _alt, _shift, _rmb, _mmb;
@@ -67,12 +67,16 @@ private:
 	void openGamepads();
 	/// Handles controllers being connected and their buttons and sticks.
 	void handleGamepadEvent(const SDL_Event &event);
-	/// Switches between controller and mouse input.
-	void setControllerActive(bool active);
+	/// Shows the mouse cursor or the controller focus, whichever is in use.
+	void updateControllerFocus();
+	/// Moves the mouse cursor with the right stick.
+	void moveCursorWithStick();
 	/// Moves the controller focus and keeps moving it while the direction is held.
 	void holdControllerDirection(int dx, int dy);
-	/// Clicks the element with the controller focus.
+	/// Clicks the element with the controller focus, or under the cursor.
 	void sendControllerClick(bool down);
+	/// Sends a left mouse button event at a window position.
+	void sendClickAt(float x, float y, bool down);
 	/// Presses a key for the controller.
 	void sendControllerKey(SDL_Keycode key, bool down);
 
@@ -113,6 +117,12 @@ public:
 	void loadMods();
 	/// Sets whether the mouse cursor is activated.
 	void setMouseActive(bool active);
+	/// Gets how far a controller stick or trigger is pushed.
+	float getGamepadAxis(SDL_GamepadAxis axis) const;
+	/// Switches between the controller focus and the mouse cursor.
+	void setControllerActive(bool active);
+	/// Checks if the controller focus is shown on the current state.
+	bool isControllerFocusShown() const;
 	/// Returns whether current state is the param state
 	bool isState(State *state) const;
 	/// Returns whether a UfopaediaStartState is in the background.

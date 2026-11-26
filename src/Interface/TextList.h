@@ -65,6 +65,8 @@ private:
 	void updateArrows();
 	/// Updates the visible rows.
 	void updateVisible();
+	/// Selects a row and highlights it.
+	void selectRow(size_t row);
 public:
 	/// Creates a text list with the specified size and position.
 	TextList(int width, int height, int x = 0, int y = 0);
@@ -195,6 +197,14 @@ public:
 	void mouseOver(Action *action, State *state) override;
 	/// Special handling for mouse hovering out.
 	void mouseOut(Action *action, State *state) override;
+	/// Checks if the list can take the controller focus.
+	bool isControllerFocusable() const override;
+	/// Shows or hides the controller focus on the selected row.
+	void setControllerFocus(bool focus) override;
+	/// Moves the controller focus through the rows.
+	bool moveControllerFocusWithin(int dx, int dy) override;
+	/// Gets where the controller clicks the list: the selected row.
+	void getControllerClickPoint(int &x, int &y) const override;
 	/// get the scroll depth
 	size_t getScroll();
 	/// set the scroll depth

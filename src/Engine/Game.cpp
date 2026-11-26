@@ -56,6 +56,10 @@ namespace
 
 // How far the stick has to be pushed to move the controller focus
 const Sint16 STICK_THRESHOLD = SDL_JOYSTICK_AXIS_MAX / 2;
+// How far a stick or trigger is ignored around its rest position, as a fraction
+const float STICK_DEAD_ZONE = 0.2f;
+// How fast the right stick moves the cursor when pushed all the way, in screen pixels per second
+const float CURSOR_SPEED = 240.0f;
 // When the focus starts and keeps moving while a direction is held, in ms
 const Uint64 FOCUS_REPEAT_DELAY = 400;
 const Uint64 FOCUS_REPEAT_INTERVAL = 120;
@@ -68,7 +72,7 @@ const Uint64 FOCUS_REPEAT_INTERVAL = 120;
  * @param title Title of the game window.
  */
 Game::Game(const std::string &title) : _screen(0), _cursor(0), _lang(0), _save(0), _mod(0), _quit(false), _init(false), _update(false),  _mouseActive(true), _controllerActive(false),
-	_heldX(0), _heldY(0), _stickX(0), _stickY(0), _nextFocusRepeat(0), _timeUntilNextFrame(0),
+	_heldX(0), _heldY(0), _stickX(0), _stickY(0), _nextFocusRepeat(0), _lastCursorMove(0), _timeUntilNextFrame(0),
 	_ctrl(false), _alt(false), _shift(false), _rmb(false), _mmb(false), _scrollStep(1)
 {
 	Options::reload = false;
@@ -172,10 +176,7 @@ void Game::run()
 
 			// Unpress buttons
 			_states.back()->resetAll();
-			for (auto* state : _states)
-			{
-				state->showControllerFocus(_controllerActive && state == _states.back());
-			}
+			updateControllerFocus();
 
 			// Refresh mouse position
 			SDL_Event ev;
@@ -337,6 +338,7 @@ void Game::run()
 			_nextFocusRepeat = SDL_GetTicks() + FOCUS_REPEAT_INTERVAL;
 			_states.back()->moveControllerFocus(_heldX, _heldY);
 		}
+		moveCursorWithStick();
 
 		// Process rendering
 		if (runningState != PAUSED)
@@ -478,7 +480,8 @@ void Game::openGamepads()
  * Handles controllers being connected and disconnected, and turns
  * their buttons and left stick into moving the controller focus,
  * clicking (South button) and cancelling (East button).
- * After using the mouse, the first controller input only shows the focus.
+ * While the cursor is in use, the first direction only shows the focus,
+ * and the South button clicks at the cursor.
  * @param event Gamepad event.
  */
 void Game::handleGamepadEvent(const SDL_Event &event)
@@ -496,31 +499,47 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 		case SDL_EVENT_GAMEPAD_BUTTON_UP:
 		{
 			bool down = event.gbutton.down;
-			if (down && !_controllerActive)
-			{
-				setControllerActive(true);
-				break;
-			}
+			bool usesFocus = _states.back()->usesControllerFocus();
 			int dx = 0, dy = 0;
 			switch (event.gbutton.button)
 			{
-				case SDL_GAMEPAD_BUTTON_SOUTH:
-					sendControllerClick(down);
-					break;
-				case SDL_GAMEPAD_BUTTON_EAST:
-					sendControllerKey(Options::keyCancel, down);
-					break;
 				case SDL_GAMEPAD_BUTTON_DPAD_LEFT: dx = -1; break;
 				case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: dx = 1; break;
 				case SDL_GAMEPAD_BUTTON_DPAD_UP: dy = -1; break;
 				case SDL_GAMEPAD_BUTTON_DPAD_DOWN: dy = 1; break;
-				default: break;
+				case SDL_GAMEPAD_BUTTON_SOUTH:
+				case SDL_GAMEPAD_BUTTON_EAST:
+					break;
+				default:
+				{
+					// Other buttons are up to the state
+					SDL_Event stateEvent = event;
+					handleEvent(&stateEvent);
+					return;
+				}
 			}
-			if (down && (dx || dy))
+			if (usesFocus && down && !_controllerActive && (dx || dy))
+			{
+				setControllerActive(true);
+				break;
+			}
+			if (event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH)
+			{
+				sendControllerClick(down);
+			}
+			else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)
+			{
+				sendControllerKey(Options::keyCancel, down);
+			}
+			else if (!usesFocus)
+			{
+				break;
+			}
+			else if (down)
 			{
 				holdControllerDirection(dx, dy);
 			}
-			else if (!down && dx == _heldX && dy == _heldY)
+			else if (dx == _heldX && dy == _heldY)
 			{
 				holdControllerDirection(0, 0);
 			}
@@ -528,7 +547,8 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 		}
 		case SDL_EVENT_GAMEPAD_AXIS_MOTION:
 		{
-			if (event.gaxis.axis != SDL_GAMEPAD_AXIS_LEFTX && event.gaxis.axis != SDL_GAMEPAD_AXIS_LEFTY)
+			bool leftStick = (event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX || event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY);
+			if (!leftStick || !_states.back()->usesControllerFocus())
 			{
 				break;
 			}
@@ -567,9 +587,11 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 }
 
 /**
- * Switches between controller and mouse input: the controller
- * hides the mouse cursor and shows the focus, the mouse does the opposite.
- * @param active Is the controller being used?
+ * Switches between the controller focus and the mouse cursor: the focus
+ * hides the cursor and Cross clicks it, the cursor does the opposite.
+ * States with a focus switch to it on the first controller input,
+ * others only when they move the focus themselves.
+ * @param active Is the controller focus in use?
  */
 void Game::setControllerActive(bool active)
 {
@@ -578,12 +600,63 @@ void Game::setControllerActive(bool active)
 		return;
 	}
 	_controllerActive = active;
-	_cursor->setVisible(_mouseActive && !active);
-	_states.back()->showControllerFocus(active);
+	updateControllerFocus();
 	if (!active)
 	{
 		holdControllerDirection(0, 0);
 	}
+}
+
+/**
+ * Checks if the controller focus is shown on the current state,
+ * which it is while in use, on a state that uses one or has given one.
+ * @return Is it shown?
+ */
+bool Game::isControllerFocusShown() const
+{
+	State *state = _states.back();
+	return _controllerActive && (state->usesControllerFocus() || state->getControllerFocus());
+}
+
+/**
+ * Shows the controller focus on the current state while it's in use,
+ * and the mouse cursor otherwise.
+ */
+void Game::updateControllerFocus()
+{
+	_cursor->setVisible(_mouseActive && !isControllerFocusShown());
+	for (auto* state : _states)
+	{
+		state->showControllerFocus(state == _states.back() && isControllerFocusShown());
+	}
+}
+
+/**
+ * Moves the mouse cursor with the right stick, faster the further it's
+ * pushed. Moving it switches from the controller focus to the cursor.
+ */
+void Game::moveCursorWithStick()
+{
+	Uint64 now = SDL_GetTicks();
+	float seconds = std::min((now - _lastCursorMove) / 1000.0f, 0.1f);
+	_lastCursorMove = now;
+
+	float x = getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTX);
+	float y = getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTY);
+	if ((x == 0 && y == 0) || !_mouseActive)
+	{
+		return;
+	}
+	setControllerActive(false);
+	// Squared, for finer control when barely pushed
+	float distance = CURSOR_SPEED * seconds;
+	float mouseX, mouseY;
+	SDL_GetMouseState(&mouseX, &mouseY);
+	mouseX += x * std::abs(x) * distance * _screen->getXScale();
+	mouseY += y * std::abs(y) * distance * _screen->getYScale();
+	int width, height;
+	SDL_GetWindowSize(_screen->getWindow(), &width, &height);
+	SDL_WarpMouseInWindow(_screen->getWindow(), std::clamp(mouseX, 0.0f, width - 1.0f), std::clamp(mouseY, 0.0f, height - 1.0f));
 }
 
 /**
@@ -610,18 +683,43 @@ void Game::holdControllerDirection(int dx, int dy)
  */
 void Game::sendControllerClick(bool down)
 {
-	InteractiveSurface *focus = _states.back()->getControllerFocus();
-	if (!focus || !_mouseActive)
+	if (!_mouseActive)
 	{
 		return;
 	}
+	if (isControllerFocusShown())
+	{
+		InteractiveSurface *focus = _states.back()->getControllerFocus();
+		if (focus)
+		{
+			int x, y;
+			focus->getControllerClickPoint(x, y);
+			sendClickAt(x * _screen->getXScale() + _screen->getCursorLeftBlackBand(), y * _screen->getYScale() + _screen->getCursorTopBlackBand(), down);
+		}
+	}
+	else
+	{
+		float x, y;
+		SDL_GetMouseState(&x, &y);
+		sendClickAt(x, y, down);
+	}
+}
+
+/**
+ * Sends the left mouse button events a mouse would send at a window position.
+ * @param x Horizontal position in the window.
+ * @param y Vertical position in the window.
+ * @param down Is the button pressed or released?
+ */
+void Game::sendClickAt(float x, float y, bool down)
+{
 	SDL_Event event = {};
 	event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
 	event.button.button = SDL_BUTTON_LEFT;
 	event.button.down = down;
 	event.button.clicks = 1;
-	event.button.x = (focus->getX() + focus->getWidth() / 2) * _screen->getXScale() + _screen->getCursorLeftBlackBand();
-	event.button.y = (focus->getY() + focus->getHeight() / 2) * _screen->getYScale() + _screen->getCursorTopBlackBand();
+	event.button.x = x;
+	event.button.y = y;
 	handleEvent(&event);
 }
 
@@ -773,8 +871,39 @@ void Game::loadMods()
 void Game::setMouseActive(bool active)
 {
 	_mouseActive = active;
-	_cursor->setVisible(active && !_controllerActive);
+	_cursor->setVisible(active && !isControllerFocusShown());
 }
+
+/**
+ * Gets how far a stick or trigger is pushed on the connected controllers.
+ * The dead zone around its rest position is ignored, and the rest scaled
+ * back to the full range.
+ * @param axis Stick direction or trigger.
+ * @return From -1 to 1 for sticks, from 0 to 1 for triggers.
+ */
+float Game::getGamepadAxis(SDL_GamepadAxis axis) const
+{
+	float value = 0;
+	int count = 0;
+	SDL_JoystickID *gamepads = SDL_GetGamepads(&count);
+	for (int i = 0; i < count; ++i)
+	{
+		SDL_Gamepad *gamepad = SDL_GetGamepadFromID(gamepads[i]);
+		float pushed = gamepad ? SDL_GetGamepadAxis(gamepad, axis) / (float)SDL_JOYSTICK_AXIS_MAX : 0;
+		if (std::abs(pushed) > std::abs(value))
+		{
+			value = pushed;
+		}
+	}
+	SDL_free(gamepads);
+	if (std::abs(value) < STICK_DEAD_ZONE)
+	{
+		return 0;
+	}
+	float sign = (value > 0) ? 1.0f : -1.0f;
+	return std::clamp((value - sign * STICK_DEAD_ZONE) / (1 - STICK_DEAD_ZONE), -1.0f, 1.0f);
+}
+
 
 /**
  * Returns whether current state is *state

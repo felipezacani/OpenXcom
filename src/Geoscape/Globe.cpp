@@ -60,6 +60,16 @@ namespace OpenXcom
 const double Globe::ROTATE_LONGITUDE = 0.10;
 const double Globe::ROTATE_LATITUDE = 0.06;
 
+namespace
+{
+
+// How fast the left stick spins the globe when pushed all the way, compared to the arrow keys
+const double STICK_SPIN_SPEED = 1.5;
+// How much the globe grows or shrinks each second with a trigger pulled all the way
+const double TRIGGER_ZOOM_SPEED = 2.0;
+
+}
+
 Uint8 Globe::OCEAN_COLOR;
 bool Globe::OCEAN_SHADING;
 Uint8 Globe::COUNTRY_LABEL_COLOR;
@@ -332,7 +342,8 @@ struct CreateShadowWithoutCache
  * @param y Y position in pixels.
  */
 Globe::Globe(Game* game, int cenX, int cenY, int width, int height, int x, int y) : InteractiveSurface(width, height, x, y), _cenX(cenX), _cenY(cenY), _rotLon(0.0), _rotLat(0.0), _hoverLon(0.0), _hoverLat(0.0), _craftLon(0.0), _craftLat(0.0), _craftRange(0.0), _game(game), _hover(false), _craft(false), _blink(-1),
-																					_isMouseScrolling(false), _isMouseScrolled(false), _xBeforeMouseScrolling(0), _yBeforeMouseScrolling(0), _lonBeforeMouseScrolling(0.0), _latBeforeMouseScrolling(0.0), _mouseScrollingStartTime(0), _totalMouseMoveX(0), _totalMouseMoveY(0), _mouseMovedOverThreshold(false)
+																					_isMouseScrolling(false), _isMouseScrolled(false), _xBeforeMouseScrolling(0), _yBeforeMouseScrolling(0), _lonBeforeMouseScrolling(0.0), _latBeforeMouseScrolling(0.0), _mouseScrollingStartTime(0), _totalMouseMoveX(0), _totalMouseMoveY(0), _mouseMovedOverThreshold(false),
+	_controllerSpinning(false), _lastControllerMove(0)
 {
 	_rules = game->getMod()->getGlobe();
 	_texture = new SurfaceSet(*_game->getMod()->getSurfaceSet("TEXTURE.DAT"));
@@ -563,6 +574,70 @@ void Globe::rotateStopLat()
 	if (AreSame(_rotLon, 0.0))
 	{
 		_rotTimer->stop();
+	}
+}
+
+/**
+ * Zooms the globe smoothly, between the farthest and closest zoom levels.
+ * The zoom level is the closest one not past the new size.
+ * @param factor How much to scale the globe by, above 1 to zoom in.
+ */
+void Globe::zoomSmoothly(double factor)
+{
+	double radius = Clamp(_radius * factor, _zoomRadius.front(), _zoomRadius.back());
+	size_t zoom = 0;
+	while (zoom + 1 < _zoomRadius.size() && _zoomRadius[zoom + 1] <= radius)
+	{
+		++zoom;
+	}
+	setZoom(zoom);
+	_radius = radius;
+}
+
+/**
+ * Lets a controller move the globe: the left stick spins it and the
+ * triggers zoom out and in, faster the further they're pushed.
+ * Meant to be called every frame by the state showing the globe.
+ */
+void Globe::moveWithController()
+{
+	Uint64 now = SDL_GetTicks();
+	double seconds = std::min((now - _lastControllerMove) / 1000.0, 0.1);
+	_lastControllerMove = now;
+
+	double x = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_LEFTX);
+	double y = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_LEFTY);
+	if (x != 0 || y != 0 || _controllerSpinning)
+	{
+		// Squared, for finer control when barely pushed
+		setRotation(x * std::abs(x) * STICK_SPIN_SPEED, y * std::abs(y) * STICK_SPIN_SPEED);
+		_controllerSpinning = (x != 0 || y != 0);
+	}
+
+	double zoom = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - _game->getGamepadAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+	if (zoom != 0)
+	{
+		zoomSmoothly(std::pow(TRIGGER_ZOOM_SPEED, zoom * seconds));
+	}
+}
+
+/**
+ * Sets the rotation speed in both directions, as a fraction
+ * of the normal speed, and starts or stops the timer.
+ * @param lon Longitude speed, negative for leftwards.
+ * @param lat Latitude speed, negative for upwards.
+ */
+void Globe::setRotation(double lon, double lat)
+{
+	_rotLon = lon * ROTATE_LONGITUDE;
+	_rotLat = lat * ROTATE_LATITUDE;
+	if (AreSame(lon, 0.0) && AreSame(lat, 0.0))
+	{
+		_rotTimer->stop();
+	}
+	else if (!_rotTimer->isRunning())
+	{
+		_rotTimer->start();
 	}
 }
 
@@ -2078,7 +2153,7 @@ void Globe::toggleRadarLines()
 void Globe::resize()
 {
 	Surface *surfaces[4] = {this, _markers, _countries, _radars};
-	int width = Options::baseXGeoscape - 64;
+	int width = Options::baseXGeoscape;
 	int height = Options::baseYGeoscape;
 
 	for (int i = 0; i < 4; ++i)

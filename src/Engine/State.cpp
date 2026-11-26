@@ -440,6 +440,16 @@ void State::setControllerFocus(InteractiveSurface *surface)
 }
 
 /**
+ * Checks if the controller moves a focus between buttons on this state,
+ * or if the state handles the controller its own way.
+ * @return True by default.
+ */
+bool State::usesControllerFocus() const
+{
+	return true;
+}
+
+/**
  * Gets the child element with the controller focus,
  * if it can still have it.
  * @return Pointer to the element, or 0 if none.
@@ -451,7 +461,8 @@ InteractiveSurface *State::getControllerFocus() const
 
 /**
  * Moves the controller focus to the nearest focusable element in a direction,
- * preferring elements in line with the current one.
+ * preferring elements in line with the current one. Elements made of parts,
+ * like lists, move through those first.
  * If nothing has the focus, the first focusable element gets it.
  * @param dx Horizontal direction, -1 for left, 1 for right.
  * @param dy Vertical direction, -1 for up, 1 for down.
@@ -459,6 +470,10 @@ InteractiveSurface *State::getControllerFocus() const
 void State::moveControllerFocus(int dx, int dy)
 {
 	InteractiveSurface *current = getControllerFocus();
+	if (current && current->moveControllerFocusWithin(dx, dy))
+	{
+		return;
+	}
 	InteractiveSurface *next = 0;
 	int bestScore = INT_MAX;
 	for (auto* surface : _surfaces)

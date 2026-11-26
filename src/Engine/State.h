@@ -111,6 +111,8 @@ public:
 	void showAll();
 	/// Resets all the state surfaces.
 	void resetAll();
+	/// Checks if the controller moves a focus between buttons on this state.
+	virtual bool usesControllerFocus() const;
 	/// Gets the child element with the controller focus.
 	InteractiveSurface *getControllerFocus() const;
 	/// Moves the controller focus to the nearest element in a direction.

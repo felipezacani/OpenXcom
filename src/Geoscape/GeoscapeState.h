@@ -18,6 +18,7 @@
  * along with OpenXcom.  If not, see <http:///www.gnu.org/licenses/>.
  */
 #include "../Engine/State.h"
+#include <array>
 #include <list>
 
 namespace OpenXcom
@@ -46,13 +47,12 @@ class AlienBase;
 class GeoscapeState : public State
 {
 private:
-	Surface *_bg, *_sideLine, *_sidebar;
+	Surface *_bg;
 	Globe *_globe;
 	TextButton *_btnIntercept, *_btnBases, *_btnGraphs, *_btnUfopaedia, *_btnOptions, *_btnFunding;
 	TextButton *_timeSpeed;
 	TextButton *_btn5Secs, *_btn1Min, *_btn5Mins, *_btn30Mins, *_btn1Hour, *_btn1Day;
-	TextButton *_sideTop, *_sideBottom;
-	InteractiveSurface *_btnRotateLeft, *_btnRotateRight, *_btnRotateUp, *_btnRotateDown, *_btnZoomIn, *_btnZoomOut;
+	TextButton *_btnSlower, *_btnFaster;
 	Text *_txtFunds, *_txtHour, *_txtHourSep, *_txtMin, *_txtMinSep, *_txtSec, *_txtWeekday, *_txtDay, *_txtMonth, *_txtYear;
 	Timer *_gameTimer, *_zoomInEffectTimer, *_zoomOutEffectTimer, *_dogfightStartTimer, *_dogfightTimer;
 	bool _pause, _zoomInEffectDone, _zoomOutEffectDone;
@@ -86,6 +86,8 @@ public:
 	void init() override;
 	/// Runs the timer.
 	void think() override;
+	/// The geoscape is played with the cursor, the focus only moves along the bar.
+	bool usesControllerFocus() const override { return false; }
 	/// Displays the game time/date. (+Funds)
 	void timeDisplay();
 	/// Advances the game timer.
@@ -159,12 +161,8 @@ public:
 	void btnRotateDownRelease(Action *action);
 	/// Handler for left-clicking the Zoom In icon.
 	void btnZoomInLeftClick(Action *action);
-	/// Handler for right-clicking the Zoom In icon.
-	void btnZoomInRightClick(Action *action);
 	/// Handler for left-clicking the Zoom Out icon.
 	void btnZoomOutLeftClick(Action *action);
-	/// Handler for right-clicking the Zoom Out icon.
-	void btnZoomOutRightClick(Action *action);
 	/// Blit method - renders the state and dogfights.
 	void blit() override;
 	/// Globe zoom in effect for dogfights.
@@ -182,8 +180,12 @@ public:
 	void startDogfight();
 	/// Get first free dogfight slot.
 	int getFirstFreeDogfightSlot();
-	/// Handler for clicking the timer button.
-	void btnTimerClick(Action *action);
+	/// Handler for pressing a time speed key.
+	void keyTimeSpeedPress(Action *action);
+	/// Handler for clicking the slower time button.
+	void btnSlowerClick(Action *action);
+	/// Handler for clicking the faster time button.
+	void btnFasterClick(Action *action);
 	/// Process a mission site
 	bool processMissionSite(MissionSite *site);
 	/// Handles base defense
@@ -198,6 +200,16 @@ private:
 	bool processCommand(RuleMissionScript *command);
 	bool buttonsDisabled();
 	void updateSlackingIndicator();
+	/// Places the button bar and the clock overlay for the screen size.
+	void layout();
+	/// Gets the buttons of the bar, from left to right.
+	std::array<TextButton*, 6> getBarButtons() const;
+	/// Moves the controller focus to the previous or next button of the bar.
+	void moveFocusAlongBar(int step);
+	/// Gets the time speed buttons, from slowest to fastest.
+	std::array<TextButton*, 6> getTimeSpeeds() const;
+	/// Changes the time speed, showing its button.
+	void setTimeSpeed(TextButton *speed);
 };
 
 }

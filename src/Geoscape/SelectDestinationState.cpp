@@ -49,17 +49,9 @@ namespace OpenXcom
 SelectDestinationState::SelectDestinationState(std::vector<Craft*> crafts, Globe *globe) : _crafts(std::move(crafts)), _globe(globe)
 {
 	int dx = _game->getScreen()->getDX();
-	int dy = _game->getScreen()->getDY();
 	_screen = false;
 
 	// Create objects
-	_btnRotateLeft = new InteractiveSurface(12, 10, 259 + dx * 2, 176 + dy);
-	_btnRotateRight = new InteractiveSurface(12, 10, 283 + dx * 2, 176 + dy);
-	_btnRotateUp = new InteractiveSurface(13, 12, 271 + dx * 2, 162 + dy);
-	_btnRotateDown = new InteractiveSurface(13, 12, 271 + dx * 2, 187 + dy);
-	_btnZoomIn = new InteractiveSurface(23, 23, 295 + dx * 2, 156 + dy);
-	_btnZoomOut = new InteractiveSurface(13, 17, 300 + dx * 2, 182 + dy);
-
 	_window = new Window(this, 256, 28, 0, 0);
 	_window->setX(dx);
 	_window->setDY(0);
@@ -70,13 +62,6 @@ SelectDestinationState::SelectDestinationState(std::vector<Craft*> crafts, Globe
 	// Set palette
 	setInterface("geoscape");
 
-	add(_btnRotateLeft);
-	add(_btnRotateRight);
-	add(_btnRotateUp);
-	add(_btnRotateDown);
-	add(_btnZoomIn);
-	add(_btnZoomOut);
-
 	add(_window, "genericWindow", "geoscape");
 	add(_btnCancel, "genericButton1", "geoscape");
 	add(_btnCydonia, "genericButton1", "geoscape");
@@ -85,45 +70,22 @@ SelectDestinationState::SelectDestinationState(std::vector<Craft*> crafts, Globe
 	// Set up objects
 	_globe->onMouseClick((ActionHandler)&SelectDestinationState::globeClick);
 
-	_btnRotateLeft->onMousePress((ActionHandler)&SelectDestinationState::btnRotateLeftPress);
-	_btnRotateLeft->onMouseRelease((ActionHandler)&SelectDestinationState::btnRotateLeftRelease);
-	_btnRotateLeft->onKeyboardPress((ActionHandler)&SelectDestinationState::btnRotateLeftPress, Options::keyGeoLeft);
-	_btnRotateLeft->onKeyboardRelease((ActionHandler)&SelectDestinationState::btnRotateLeftRelease, Options::keyGeoLeft);
-
-	_btnRotateRight->onMousePress((ActionHandler)&SelectDestinationState::btnRotateRightPress);
-	_btnRotateRight->onMouseRelease((ActionHandler)&SelectDestinationState::btnRotateRightRelease);
-	_btnRotateRight->onKeyboardPress((ActionHandler)&SelectDestinationState::btnRotateRightPress, Options::keyGeoRight);
-	_btnRotateRight->onKeyboardRelease((ActionHandler)&SelectDestinationState::btnRotateRightRelease, Options::keyGeoRight);
-
-	_btnRotateUp->onMousePress((ActionHandler)&SelectDestinationState::btnRotateUpPress);
-	_btnRotateUp->onMouseRelease((ActionHandler)&SelectDestinationState::btnRotateUpRelease);
-	_btnRotateUp->onKeyboardPress((ActionHandler)&SelectDestinationState::btnRotateUpPress, Options::keyGeoUp);
-	_btnRotateUp->onKeyboardRelease((ActionHandler)&SelectDestinationState::btnRotateUpRelease, Options::keyGeoUp);
-
-	_btnRotateDown->onMousePress((ActionHandler)&SelectDestinationState::btnRotateDownPress);
-	_btnRotateDown->onMouseRelease((ActionHandler)&SelectDestinationState::btnRotateDownRelease);
-	_btnRotateDown->onKeyboardPress((ActionHandler)&SelectDestinationState::btnRotateDownPress, Options::keyGeoDown);
-	_btnRotateDown->onKeyboardRelease((ActionHandler)&SelectDestinationState::btnRotateDownRelease, Options::keyGeoDown);
-
-	_btnZoomIn->onMouseClick((ActionHandler)&SelectDestinationState::btnZoomInLeftClick, SDL_BUTTON_LEFT);
-	_btnZoomIn->onMouseClick((ActionHandler)&SelectDestinationState::btnZoomInRightClick, SDL_BUTTON_RIGHT);
-	_btnZoomIn->onKeyboardPress((ActionHandler)&SelectDestinationState::btnZoomInLeftClick, Options::keyGeoZoomIn);
-
-	_btnZoomOut->onMouseClick((ActionHandler)&SelectDestinationState::btnZoomOutLeftClick, SDL_BUTTON_LEFT);
-	_btnZoomOut->onMouseClick((ActionHandler)&SelectDestinationState::btnZoomOutRightClick, SDL_BUTTON_RIGHT);
-	_btnZoomOut->onKeyboardPress((ActionHandler)&SelectDestinationState::btnZoomOutLeftClick, Options::keyGeoZoomOut);
-
-	// dirty hacks to get the rotate buttons to work in "classic" style
-	_btnRotateLeft->setListButton();
-	_btnRotateRight->setListButton();
-	_btnRotateUp->setListButton();
-	_btnRotateDown->setListButton();
-
 	setWindowBackground(_window, "geoscape");
 
 	_btnCancel->setText(tr("STR_CANCEL_UC"));
 	_btnCancel->onMouseClick((ActionHandler)&SelectDestinationState::btnCancelClick);
 	_btnCancel->onKeyboardPress((ActionHandler)&SelectDestinationState::btnCancelClick, Options::keyCancel);
+	// The globe has no buttons around it, so Cancel takes their keys
+	_btnCancel->onKeyboardPress((ActionHandler)&SelectDestinationState::btnRotateLeftPress, Options::keyGeoLeft);
+	_btnCancel->onKeyboardRelease((ActionHandler)&SelectDestinationState::btnRotateLeftRelease, Options::keyGeoLeft);
+	_btnCancel->onKeyboardPress((ActionHandler)&SelectDestinationState::btnRotateRightPress, Options::keyGeoRight);
+	_btnCancel->onKeyboardRelease((ActionHandler)&SelectDestinationState::btnRotateRightRelease, Options::keyGeoRight);
+	_btnCancel->onKeyboardPress((ActionHandler)&SelectDestinationState::btnRotateUpPress, Options::keyGeoUp);
+	_btnCancel->onKeyboardRelease((ActionHandler)&SelectDestinationState::btnRotateUpRelease, Options::keyGeoUp);
+	_btnCancel->onKeyboardPress((ActionHandler)&SelectDestinationState::btnRotateDownPress, Options::keyGeoDown);
+	_btnCancel->onKeyboardRelease((ActionHandler)&SelectDestinationState::btnRotateDownRelease, Options::keyGeoDown);
+	_btnCancel->onKeyboardPress((ActionHandler)&SelectDestinationState::btnZoomInLeftClick, Options::keyGeoZoomIn);
+	_btnCancel->onKeyboardPress((ActionHandler)&SelectDestinationState::btnZoomOutLeftClick, Options::keyGeoZoomOut);
 
 	_txtTitle->setText(tr("STR_SELECT_DESTINATION"));
 	_txtTitle->setVerticalAlign(ALIGN_MIDDLE);
@@ -198,6 +160,7 @@ void SelectDestinationState::think()
 {
 	State::think();
 	_globe->think();
+	_globe->moveWithController();
 }
 
 /**
@@ -324,30 +287,12 @@ void SelectDestinationState::btnZoomInLeftClick(Action *)
 }
 
 /**
- * Zooms the globe maximum.
- * @param action Pointer to an action.
- */
-void SelectDestinationState::btnZoomInRightClick(Action *)
-{
-	_globe->zoomMax();
-}
-
-/**
  * Zooms out of the globe.
  * @param action Pointer to an action.
  */
 void SelectDestinationState::btnZoomOutLeftClick(Action *)
 {
 	_globe->zoomOut();
-}
-
-/**
- * Zooms the globe minimum.
- * @param action Pointer to an action.
- */
-void SelectDestinationState::btnZoomOutRightClick(Action *)
-{
-	_globe->zoomMin();
 }
 
 /**

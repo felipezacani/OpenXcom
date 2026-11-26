@@ -1250,6 +1250,56 @@ void TextList::mouseClick(Action *action, State *state)
 }
 
 /**
+ * Selects a row and highlights it, or hides the highlight
+ * if there's no such row.
+ * @param row Line number, counting the lines scrolled past.
+ */
+void TextList::selectRow(size_t row)
+{
+	_selRow = row;
+	if (_selRow < _rows.size())
+	{
+		Text *selText = _texts[_rows[_selRow]].front();
+		int y = getY() + selText->getY();
+		int actualHeight = selText->getHeight() + _font->getSpacing(); //current line height
+		if (y < getY() || y + actualHeight > getY() + getHeight())
+		{
+			actualHeight /= 2;
+		}
+		if (y < getY())
+		{
+			y = getY();
+		}
+		if (_selector->getHeight() != actualHeight)
+		{
+			// resizing doesn't work, but recreating does, so let's do that!
+			delete _selector;
+			_selector = new Surface(getWidth(), actualHeight, getX(), y);
+			_selector->setPalette(getPalette());
+		}
+		_selector->setY(y);
+		_selector->copy(_bg);
+		if (_contrast)
+		{
+			_selector->offsetBlock(-5);
+		}
+		else if (_comboBox)
+		{
+			_selector->offset(+1, Palette::backPos);
+		}
+		else
+		{
+			_selector->offsetBlock(-10);
+		}
+		_selector->setVisible(true);
+	}
+	else
+	{
+		_selector->setVisible(false);
+	}
+}
+
+/**
  * Selects the row the mouse is over.
  * @param action Pointer to an action.
  * @param state State that the action handlers belong to.
@@ -1259,47 +1309,7 @@ void TextList::mouseOver(Action *action, State *state)
 	if (_selectable)
 	{
 		int rowHeight = _font->getHeight() + _font->getSpacing(); //theoretical line height
-		_selRow = std::max(0, (int)(_scroll + (int)floor(action->getRelativeYMouse() / (rowHeight * action->getYScale()))));
-		if (_selRow < _rows.size())
-		{
-			Text *selText = _texts[_rows[_selRow]].front();
-			int y = getY() + selText->getY();
-			int actualHeight = selText->getHeight() + _font->getSpacing(); //current line height
-			if (y < getY() || y + actualHeight > getY() + getHeight())
-			{
-				actualHeight /= 2;
-			}
-			if (y < getY())
-			{
-				y = getY();
-			}
-			if (_selector->getHeight() != actualHeight)
-			{
-				// resizing doesn't work, but recreating does, so let's do that!
-				delete _selector;
-				_selector = new Surface(getWidth(), actualHeight, getX(), y);
-				_selector->setPalette(getPalette());
-			}
-			_selector->setY(y);
-			_selector->copy(_bg);
-			if (_contrast)
-			{
-				_selector->offsetBlock(-5);
-			}
-			else if (_comboBox)
-			{
-				_selector->offset(+1, Palette::backPos);
-			}
-			else
-			{
-				_selector->offsetBlock(-10);
-			}
-			_selector->setVisible(true);
-		}
-		else
-		{
-			_selector->setVisible(false);
-		}
+		selectRow(std::max(0, (int)(_scroll + (int)floor(action->getRelativeYMouse() / (rowHeight * action->getYScale())))));
 	}
 
 	InteractiveSurface::mouseOver(action, state);
@@ -1318,6 +1328,101 @@ void TextList::mouseOut(Action *action, State *state)
 	}
 
 	InteractiveSurface::mouseOut(action, state);
+}
+
+/**
+ * Checks if the list can take the controller focus,
+ * which it can if it has rows to select.
+ * @return Is it focusable?
+ */
+bool TextList::isControllerFocusable() const
+{
+	return _selectable && _visible && !_hidden && !_rows.empty();
+}
+
+/**
+ * Shows or hides the controller focus, which highlights the selected row.
+ * It starts on a row that's on screen.
+ * @param focus Does it have the controller focus?
+ */
+void TextList::setControllerFocus(bool focus)
+{
+	InteractiveSurface::setControllerFocus(focus);
+	if (focus)
+	{
+		size_t lastVisible = std::min(_scroll + _visibleRows, _rows.size()) - 1;
+		selectRow(Clamp(_selRow, _scroll, lastVisible));
+	}
+	else
+	{
+		_selector->setVisible(false);
+	}
+}
+
+/**
+ * Moves the controller focus up or down a row,
+ * scrolling to keep it on screen.
+ * @param dx Horizontal direction, which leaves the list.
+ * @param dy Vertical direction, -1 for up, 1 for down.
+ * @return True if the focus moved, false at the ends of the list.
+ */
+bool TextList::moveControllerFocusWithin(int dx, int dy)
+{
+	if (dx != 0 || _selRow >= _rows.size())
+	{
+		return false;
+	}
+	// Rows can span several lines, so skip to the next row's first line
+	size_t line = _selRow;
+	if (dy > 0)
+	{
+		while (line < _rows.size() && _rows[line] == _rows[_selRow])
+		{
+			++line;
+		}
+		if (line == _rows.size())
+		{
+			return false;
+		}
+	}
+	else
+	{
+		if (_rows[line] == _rows.front())
+		{
+			return false;
+		}
+		while (_rows[line] == _rows[_selRow])
+		{
+			--line;
+		}
+		while (line > 0 && _rows[line - 1] == _rows[line])
+		{
+			--line;
+		}
+	}
+	if (line < _scroll)
+	{
+		scrollTo(line);
+	}
+	else if (line >= _scroll + _visibleRows)
+	{
+		scrollTo(line - _visibleRows + 1);
+	}
+	selectRow(line);
+	return true;
+}
+
+/**
+ * Gets where the controller clicks the list: the middle of the selected row,
+ * found the same way the mouse finds it.
+ * @param x Horizontal screen position.
+ * @param y Vertical screen position.
+ */
+void TextList::getControllerClickPoint(int &x, int &y) const
+{
+	int rowHeight = _font->getHeight() + _font->getSpacing();
+	x = getX() + getWidth() / 2;
+	y = getY() + ((int)_selRow - (int)_scroll) * rowHeight + rowHeight / 2;
 }
 
 /*

@@ -103,7 +103,6 @@ void OptionsDefaultsState::btnYesClick(Action *action)
 		Options::keyFps = SDLK_UNKNOWN;
 		Options::playIntro = false;
 		Options::autosave = false;
-		Options::showFundsOnGeoscape = true;
 		Options::battleFireSpeed = 16;
 		Options::battleXcomSpeed = 1;
 		Options::battleNotifyDeath = true;

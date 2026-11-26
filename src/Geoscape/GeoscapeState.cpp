@@ -21,6 +21,7 @@
 #include <sstream>
 #include <iomanip>
 #include <algorithm>
+#include <cmath>
 #include <climits>
 #include <functional>
 #include "../Engine/RNG.h"
@@ -138,6 +139,14 @@
 namespace OpenXcom
 {
 
+namespace
+{
+
+// Height of the button bar along the top of the screen
+const int BAR_HEIGHT = 11;
+
+}
+
 /**
  * Initializes all the elements in the Geoscape screen.
  * @param game Pointer to the core game.
@@ -148,57 +157,43 @@ GeoscapeState::GeoscapeState() : _pause(false), _zoomInEffectDone(false), _zoomO
 	int screenHeight = Options::baseYGeoscape;
 
 	// Create objects
+	// Positions are set by layout(), as they depend on the screen size
 	Surface *hd = _game->getMod()->getSurface("ALTGEOBORD.SCR");
 	_bg = new Surface(hd->getWidth(), hd->getHeight(), 0, 0);
-	_sideLine = new Surface(64, screenHeight, screenWidth - 64, 0);
-	_sidebar = new Surface(64, 200, screenWidth - 64, screenHeight / 2 - 100);
 
-	_globe = new Globe(_game, (screenWidth-64)/2, screenHeight/2, screenWidth-64, screenHeight, 0, 0);
-	_bg->setX((_globe->getWidth() - _bg->getWidth()) / 2);
-	_bg->setY((_globe->getHeight() - _bg->getHeight()) / 2);
+	_globe = new Globe(_game, screenWidth/2, screenHeight/2, screenWidth, screenHeight, 0, 0);
 
-	_btnIntercept = new TextButton(63, 11, screenWidth-63, screenHeight/2-100);
-	_btnBases = new TextButton(63, 11, screenWidth-63, screenHeight/2-88);
-	_btnGraphs = new TextButton(63, 11, screenWidth-63, screenHeight/2-76);
-	_btnUfopaedia = new TextButton(63, 11, screenWidth-63, screenHeight/2-64);
-	_btnOptions = new TextButton(63, 11, screenWidth-63, screenHeight/2-52);
-	_btnFunding = new TextButton(63, 11, screenWidth-63, screenHeight/2-40);
+	_btnIntercept = new TextButton(1, BAR_HEIGHT);
+	_btnBases = new TextButton(1, BAR_HEIGHT);
+	_btnGraphs = new TextButton(1, BAR_HEIGHT);
+	_btnUfopaedia = new TextButton(1, BAR_HEIGHT);
+	_btnOptions = new TextButton(1, BAR_HEIGHT);
+	_btnFunding = new TextButton(1, BAR_HEIGHT);
 
-	_btn5Secs = new TextButton(31, 13, screenWidth-63, screenHeight/2+12);
-	_btn1Min = new TextButton(31, 13, screenWidth-31, screenHeight/2+12);
-	_btn5Mins = new TextButton(31, 13, screenWidth-63, screenHeight/2+26);
-	_btn30Mins = new TextButton(31, 13, screenWidth-31, screenHeight/2+26);
-	_btn1Hour = new TextButton(31, 13, screenWidth-63, screenHeight/2+40);
-	_btn1Day = new TextButton(31, 13, screenWidth-31, screenHeight/2+40);
+	_btn5Secs = new TextButton(31, 13);
+	_btn1Min = new TextButton(31, 13);
+	_btn5Mins = new TextButton(31, 13);
+	_btn30Mins = new TextButton(31, 13);
+	_btn1Hour = new TextButton(31, 13);
+	_btn1Day = new TextButton(31, 13);
+	_btnSlower = new TextButton(15, 13);
+	_btnFaster = new TextButton(15, 13);
 
-	_btnRotateLeft = new InteractiveSurface(12, 10, screenWidth-61, screenHeight/2+76);
-	_btnRotateRight = new InteractiveSurface(12, 10, screenWidth-37, screenHeight/2+76);
-	_btnRotateUp = new InteractiveSurface(13, 12, screenWidth-49, screenHeight/2+62);
-	_btnRotateDown = new InteractiveSurface(13, 12, screenWidth-49, screenHeight/2+87);
-	_btnZoomIn = new InteractiveSurface(23, 23, screenWidth-25, screenHeight/2+56);
-	_btnZoomOut = new InteractiveSurface(13, 17, screenWidth-20, screenHeight/2+82);
+	_txtHour = new Text(20, 16);
+	_txtHourSep = new Text(4, 16);
+	_txtMin = new Text(20, 16);
+	_txtMinSep = new Text(4, 16);
+	_txtSec = new Text(11, 8);
+	_txtWeekday = new Text(59, 8);
+	_txtDay = new Text(29, 8);
+	_txtMonth = new Text(29, 8);
+	_txtYear = new Text(59, 8);
+	_txtFunds = new Text(59, 8);
 
-	int height = (screenHeight - Screen::ORIGINAL_HEIGHT) / 2 + 10;
-	_sideTop = new TextButton(63, height, screenWidth-63, _sidebar->getY() - height - 1);
-	_sideBottom = new TextButton(63, height, screenWidth-63, _sidebar->getY() + _sidebar->getHeight() + 1);
+	_txtSlacking = new Text(59, 17);
+	_txtTraining = new Text(59, 17);
 
-	_txtHour = new Text(20, 16, screenWidth-61, screenHeight/2-26);
-	_txtHourSep = new Text(4, 16, screenWidth-41, screenHeight/2-26);
-	_txtMin = new Text(20, 16, screenWidth-37, screenHeight/2-26);
-	_txtMinSep = new Text(4, 16, screenWidth-17, screenHeight/2-26);
-	_txtSec = new Text(11, 8, screenWidth-13, screenHeight/2-20);
-	_txtWeekday = new Text(59, 8, screenWidth-61, screenHeight/2-13);
-	_txtDay = new Text(29, 8, screenWidth-61, screenHeight/2-6);
-	_txtMonth = new Text(29, 8, screenWidth-32, screenHeight/2-6);
-	_txtYear = new Text(59, 8, screenWidth-61, screenHeight/2+1);
-	_txtFunds = new Text(59, 8, screenWidth-61, screenHeight/2-27);
-
-	int slackingIndicatorOffset = _game->getMod()->getInterface("geoscape")->getElement("slackingIndicator")->custom;
-	_txtSlacking = new Text(59, 17, screenWidth - 61, screenHeight / 2 - 100 + slackingIndicatorOffset);
-	int trainingIndicatorOffset = _game->getMod()->getInterface("geoscape")->getElement("trainingIndicator")->custom;
-	_txtTraining = new Text(59, 17, screenWidth - 61, screenHeight / 2 + 100 + trainingIndicatorOffset);
-
-	_timeSpeed = _btn5Secs;
+	_timeSpeed = 0;
 	_gameTimer = new Timer(Options::geoClockSpeed);
 
 	_zoomInEffectTimer = new Timer(Options::dogfightSpeed);
@@ -206,18 +201,16 @@ GeoscapeState::GeoscapeState() : _pause(false), _zoomInEffectDone(false), _zoomO
 	_dogfightStartTimer = new Timer(Options::dogfightSpeed);
 	_dogfightTimer = new Timer(Options::dogfightSpeed);
 
-	_txtDebug = new Text(254, 32, 0, 0);
-	_cbxRegion = new ComboBox(this, 150, 16, 0, 36);
-	_cbxZone = new ComboBox(this, 48, 16, 154, 36);
-	_cbxArea = new ComboBox(this, 48, 16, 206, 36);
-	_cbxCountry = new ComboBox(this, 150, 16, 0, 36);
+	_txtDebug = new Text(254, 32);
+	_cbxRegion = new ComboBox(this, 150, 16);
+	_cbxZone = new ComboBox(this, 48, 16);
+	_cbxArea = new ComboBox(this, 48, 16);
+	_cbxCountry = new ComboBox(this, 150, 16);
 
 	// Set palette
 	setInterface("geoscape");
 
 	add(_bg);
-	add(_sideLine);
-	add(_sidebar);
 	add(_globe);
 
 	add(_btnIntercept, "button", "geoscape");
@@ -233,16 +226,8 @@ GeoscapeState::GeoscapeState() : _pause(false), _zoomInEffectDone(false), _zoomO
 	add(_btn30Mins, "button", "geoscape");
 	add(_btn1Hour, "button", "geoscape");
 	add(_btn1Day, "button", "geoscape");
-
-	add(_btnRotateLeft);
-	add(_btnRotateRight);
-	add(_btnRotateUp);
-	add(_btnRotateDown);
-	add(_btnZoomIn);
-	add(_btnZoomOut);
-
-	add(_sideTop, "button", "geoscape");
-	add(_sideBottom, "button", "geoscape");
+	add(_btnSlower, "button", "geoscape");
+	add(_btnFaster, "button", "geoscape");
 
 	add(_txtFunds, "text", "geoscape");
 	add(_txtHour, "text", "geoscape");
@@ -264,13 +249,8 @@ GeoscapeState::GeoscapeState() : _pause(false), _zoomInEffectDone(false), _zoomO
 	add(_cbxCountry, "button", "geoscape");
 
 	// Set up objects
-	Surface *geobord = _game->getMod()->getSurface("GEOBORD.SCR");
-	geobord->setX(_sidebar->getX() - geobord->getWidth() + _sidebar->getWidth());
-	geobord->setY(_sidebar->getY());
-	_sidebar->copy(geobord);
+	layout();
 	_game->getMod()->getSurface("ALTGEOBORD.SCR")->blitNShade(_bg, 0, 0);
-
-	_sideLine->drawRect(0, 0, _sideLine->getWidth(), _sideLine->getHeight(), 15);
 
 	_btnIntercept->initText(_game->getMod()->getFont("FONT_GEO_BIG"), _game->getMod()->getFont("FONT_GEO_SMALL"), _game->getLanguage());
 	_btnIntercept->setText(tr("STR_INTERCEPT"));
@@ -318,88 +298,70 @@ GeoscapeState::GeoscapeState() : _pause(false), _zoomInEffectDone(false), _zoomO
 	_btn5Secs->initText(_game->getMod()->getFont("FONT_GEO_BIG"), _game->getMod()->getFont("FONT_GEO_SMALL"), _game->getLanguage());
 	_btn5Secs->setBig();
 	_btn5Secs->setText(tr("STR_5_SECONDS"));
-	_btn5Secs->setGroup(&_timeSpeed);
-	_btn5Secs->onKeyboardPress((ActionHandler)&GeoscapeState::btnTimerClick, Options::keyGeoSpeed1);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::keyTimeSpeedPress, Options::keyGeoSpeed1);
 	_btn5Secs->setGeoscapeButton(true);
 
 	_btn1Min->initText(_game->getMod()->getFont("FONT_GEO_BIG"), _game->getMod()->getFont("FONT_GEO_SMALL"), _game->getLanguage());
 	_btn1Min->setBig();
 	_btn1Min->setText(tr("STR_1_MINUTE"));
-	_btn1Min->setGroup(&_timeSpeed);
-	_btn1Min->onKeyboardPress((ActionHandler)&GeoscapeState::btnTimerClick, Options::keyGeoSpeed2);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::keyTimeSpeedPress, Options::keyGeoSpeed2);
 	_btn1Min->setGeoscapeButton(true);
 
 	_btn5Mins->initText(_game->getMod()->getFont("FONT_GEO_BIG"), _game->getMod()->getFont("FONT_GEO_SMALL"), _game->getLanguage());
 	_btn5Mins->setBig();
 	_btn5Mins->setText(tr("STR_5_MINUTES"));
-	_btn5Mins->setGroup(&_timeSpeed);
-	_btn5Mins->onKeyboardPress((ActionHandler)&GeoscapeState::btnTimerClick, Options::keyGeoSpeed3);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::keyTimeSpeedPress, Options::keyGeoSpeed3);
 	_btn5Mins->setGeoscapeButton(true);
 
 	_btn30Mins->initText(_game->getMod()->getFont("FONT_GEO_BIG"), _game->getMod()->getFont("FONT_GEO_SMALL"), _game->getLanguage());
 	_btn30Mins->setBig();
 	_btn30Mins->setText(tr("STR_30_MINUTES"));
-	_btn30Mins->setGroup(&_timeSpeed);
-	_btn30Mins->onKeyboardPress((ActionHandler)&GeoscapeState::btnTimerClick, Options::keyGeoSpeed4);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::keyTimeSpeedPress, Options::keyGeoSpeed4);
 	_btn30Mins->setGeoscapeButton(true);
 
 	_btn1Hour->initText(_game->getMod()->getFont("FONT_GEO_BIG"), _game->getMod()->getFont("FONT_GEO_SMALL"), _game->getLanguage());
 	_btn1Hour->setBig();
 	_btn1Hour->setText(tr("STR_1_HOUR"));
-	_btn1Hour->setGroup(&_timeSpeed);
-	_btn1Hour->onKeyboardPress((ActionHandler)&GeoscapeState::btnTimerClick, Options::keyGeoSpeed5);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::keyTimeSpeedPress, Options::keyGeoSpeed5);
 	_btn1Hour->setGeoscapeButton(true);
 
 	_btn1Day->initText(_game->getMod()->getFont("FONT_GEO_BIG"), _game->getMod()->getFont("FONT_GEO_SMALL"), _game->getLanguage());
 	_btn1Day->setBig();
 	_btn1Day->setText(tr("STR_1_DAY"));
-	_btn1Day->setGroup(&_timeSpeed);
-	_btn1Day->onKeyboardPress((ActionHandler)&GeoscapeState::btnTimerClick, Options::keyGeoSpeed6);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::keyTimeSpeedPress, Options::keyGeoSpeed6);
 	_btn1Day->setGeoscapeButton(true);
 
-	_sideBottom->setGeoscapeButton(true);
-	_sideTop->setGeoscapeButton(true);
+	// The geoscape fonts have no plus sign
+	_btnSlower->initText(_game->getMod()->getFont("FONT_BIG"), _game->getMod()->getFont("FONT_SMALL"), _game->getLanguage());
+	_btnSlower->setText("-");
+	_btnSlower->onMouseClick((ActionHandler)&GeoscapeState::btnSlowerClick);
+	_btnSlower->setGeoscapeButton(true);
 
-	_btnRotateLeft->onMousePress((ActionHandler)&GeoscapeState::btnRotateLeftPress);
-	_btnRotateLeft->onMouseRelease((ActionHandler)&GeoscapeState::btnRotateLeftRelease);
-	_btnRotateLeft->onKeyboardPress((ActionHandler)&GeoscapeState::btnRotateLeftPress, Options::keyGeoLeft);
-	_btnRotateLeft->onKeyboardRelease((ActionHandler)&GeoscapeState::btnRotateLeftRelease, Options::keyGeoLeft);
+	_btnFaster->initText(_game->getMod()->getFont("FONT_BIG"), _game->getMod()->getFont("FONT_SMALL"), _game->getLanguage());
+	_btnFaster->setText("+");
+	_btnFaster->onMouseClick((ActionHandler)&GeoscapeState::btnFasterClick);
+	_btnFaster->setGeoscapeButton(true);
 
-	_btnRotateRight->onMousePress((ActionHandler)&GeoscapeState::btnRotateRightPress);
-	_btnRotateRight->onMouseRelease((ActionHandler)&GeoscapeState::btnRotateRightRelease);
-	_btnRotateRight->onKeyboardPress((ActionHandler)&GeoscapeState::btnRotateRightPress, Options::keyGeoRight);
-	_btnRotateRight->onKeyboardRelease((ActionHandler)&GeoscapeState::btnRotateRightRelease, Options::keyGeoRight);
+	setTimeSpeed(_btn5Secs);
 
-	_btnRotateUp->onMousePress((ActionHandler)&GeoscapeState::btnRotateUpPress);
-	_btnRotateUp->onMouseRelease((ActionHandler)&GeoscapeState::btnRotateUpRelease);
-	_btnRotateUp->onKeyboardPress((ActionHandler)&GeoscapeState::btnRotateUpPress, Options::keyGeoUp);
-	_btnRotateUp->onKeyboardRelease((ActionHandler)&GeoscapeState::btnRotateUpRelease, Options::keyGeoUp);
-
-	_btnRotateDown->onMousePress((ActionHandler)&GeoscapeState::btnRotateDownPress);
-	_btnRotateDown->onMouseRelease((ActionHandler)&GeoscapeState::btnRotateDownRelease);
-	_btnRotateDown->onKeyboardPress((ActionHandler)&GeoscapeState::btnRotateDownPress, Options::keyGeoDown);
-	_btnRotateDown->onKeyboardRelease((ActionHandler)&GeoscapeState::btnRotateDownRelease, Options::keyGeoDown);
-
-	_btnZoomIn->onMouseClick((ActionHandler)&GeoscapeState::btnZoomInLeftClick, SDL_BUTTON_LEFT);
-	_btnZoomIn->onMouseClick((ActionHandler)&GeoscapeState::btnZoomInRightClick, SDL_BUTTON_RIGHT);
-	_btnZoomIn->onKeyboardPress((ActionHandler)&GeoscapeState::btnZoomInLeftClick, Options::keyGeoZoomIn);
-
-	_btnZoomOut->onMouseClick((ActionHandler)&GeoscapeState::btnZoomOutLeftClick, SDL_BUTTON_LEFT);
-	_btnZoomOut->onMouseClick((ActionHandler)&GeoscapeState::btnZoomOutRightClick, SDL_BUTTON_RIGHT);
-	_btnZoomOut->onKeyboardPress((ActionHandler)&GeoscapeState::btnZoomOutLeftClick, Options::keyGeoZoomOut);
+	// The globe has no buttons around it, so it takes their keys
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::btnRotateLeftPress, Options::keyGeoLeft);
+	_globe->onKeyboardRelease((ActionHandler)&GeoscapeState::btnRotateLeftRelease, Options::keyGeoLeft);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::btnRotateRightPress, Options::keyGeoRight);
+	_globe->onKeyboardRelease((ActionHandler)&GeoscapeState::btnRotateRightRelease, Options::keyGeoRight);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::btnRotateUpPress, Options::keyGeoUp);
+	_globe->onKeyboardRelease((ActionHandler)&GeoscapeState::btnRotateUpRelease, Options::keyGeoUp);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::btnRotateDownPress, Options::keyGeoDown);
+	_globe->onKeyboardRelease((ActionHandler)&GeoscapeState::btnRotateDownRelease, Options::keyGeoDown);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::btnZoomInLeftClick, Options::keyGeoZoomIn);
+	_globe->onKeyboardPress((ActionHandler)&GeoscapeState::btnZoomOutLeftClick, Options::keyGeoZoomOut);
 
 	_txtFunds->setAlign(ALIGN_CENTER);
-	_txtFunds->setVisible(Options::showFundsOnGeoscape);
 
-	_txtHour->setBig();
 	_txtHour->setAlign(ALIGN_RIGHT);
 
-	_txtHourSep->setBig();
 	_txtHourSep->setText(":");
 
-	_txtMin->setBig();
-
-	_txtMinSep->setBig();
 	_txtMinSep->setText(":");
 
 	_txtWeekday->setAlign(ALIGN_CENTER);
@@ -412,20 +374,6 @@ GeoscapeState::GeoscapeState() : _pause(false), _zoomInEffectDone(false), _zoomO
 
 	_txtSlacking->setAlign(ALIGN_RIGHT);
 	_txtTraining->setAlign(ALIGN_RIGHT);
-
-	if (Options::showFundsOnGeoscape)
-	{
-		_txtHour->setY(_txtHour->getY()+6);
-		_txtHour->setSmall();
-		_txtHourSep->setY(_txtHourSep->getY()+6);
-		_txtHourSep->setSmall();
-		_txtMin->setY(_txtMin->getY()+6);
-		_txtMin->setSmall();
-		_txtMinSep->setX(_txtMinSep->getX()-10);
-		_txtMinSep->setY(_txtMinSep->getY()+6);
-		_txtMinSep->setSmall();
-		_txtSec->setX(_txtSec->getX()-10);
-	}
 
 	_gameTimer->onTimer((StateHandler)&GeoscapeState::timeAdvance);
 	_gameTimer->start();
@@ -525,6 +473,19 @@ void GeoscapeState::handle(Action *action)
 	if (_dogfights.size() == _minimizedDogfights)
 	{
 		State::handle(action);
+
+		if (action->getDetails()->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+		{
+			switch (action->getDetails()->gbutton.button)
+			{
+				case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER: moveFocusAlongBar(-1); break;
+				case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER: moveFocusAlongBar(1); break;
+				case SDL_GAMEPAD_BUTTON_WEST: btnSlowerClick(action); break;
+				case SDL_GAMEPAD_BUTTON_NORTH: btnFasterClick(action); break;
+				case SDL_GAMEPAD_BUTTON_START: btnOptionsClick(action); break;
+				default: break;
+			}
+		}
 	}
 
 	if (action->getDetails()->type == SDL_EVENT_KEY_DOWN)
@@ -762,6 +723,11 @@ void GeoscapeState::think()
 {
 	State::think();
 
+	if (_dogfights.size() == _minimizedDogfights)
+	{
+		_globe->moveWithController();
+	}
+
 	_zoomInEffectTimer->think(this, 0);
 	_zoomOutEffectTimer->think(this, 0);
 	_dogfightStartTimer->think(this, 0);
@@ -799,17 +765,14 @@ void GeoscapeState::think()
  */
 void GeoscapeState::timeDisplay()
 {
-	if (Options::showFundsOnGeoscape)
+	if (Options::oxceGeoShowScoreInsteadOfFunds)
 	{
-		if (Options::oxceGeoShowScoreInsteadOfFunds)
-		{
-			// it's a cheat (you're not supposed to see this info in real time), for debugging only
-			_txtFunds->setText(std::to_string(_game->getSavedGame()->getCurrentScore(_game->getSavedGame()->getMonthsPassed() + 1)));
-		}
-		else
-		{
-			_txtFunds->setText(Unicode::formatFunding(_game->getSavedGame()->getFunds()));
-		}
+		// it's a cheat (you're not supposed to see this info in real time), for debugging only
+		_txtFunds->setText(std::to_string(_game->getSavedGame()->getCurrentScore(_game->getSavedGame()->getMonthsPassed() + 1)));
+	}
+	else
+	{
+		_txtFunds->setText(Unicode::formatFunding(_game->getSavedGame()->getFunds()));
 	}
 
 	std::ostringstream ss;
@@ -2910,10 +2873,7 @@ void GeoscapeState::time1Month()
  */
 void GeoscapeState::timerReset()
 {
-	SDL_Event ev;
-	ev.button.button = SDL_BUTTON_LEFT;
-	Action act(&ev, _game->getScreen()->getXScale(), _game->getScreen()->getYScale(), _game->getScreen()->getCursorTopBlackBand(), _game->getScreen()->getCursorLeftBlackBand());
-	_btn5Secs->mousePress(&act, this);
+	setTimeSpeed(_btn5Secs);
 }
 
 /**
@@ -3253,30 +3213,12 @@ void GeoscapeState::btnZoomInLeftClick(Action *)
 }
 
 /**
- * Zooms the globe maximum.
- * @param action Pointer to an action.
- */
-void GeoscapeState::btnZoomInRightClick(Action *)
-{
-	_globe->zoomMax();
-}
-
-/**
  * Zooms out of the globe.
  * @param action Pointer to an action.
  */
 void GeoscapeState::btnZoomOutLeftClick(Action *)
 {
 	_globe->zoomOut();
-}
-
-/**
- * Zooms the globe minimum.
- * @param action Pointer to an action.
- */
-void GeoscapeState::btnZoomOutRightClick(Action *)
-{
-	_globe->zoomMin();
 }
 
 /**
@@ -4701,16 +4643,177 @@ bool GeoscapeState::processCommand(RuleMissionScript *command)
 }
 
 /**
- * Handler for clicking on a timer button.
- * @param action pointer to the mouse action.
+ * Gets the time speed buttons, from slowest to fastest.
+ * @return The buttons.
  */
-void GeoscapeState::btnTimerClick(Action *action)
+std::array<TextButton*, 6> GeoscapeState::getTimeSpeeds() const
 {
-	SDL_Event ev;
-	ev.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
-	ev.button.button = SDL_BUTTON_LEFT;
-	Action a = Action(&ev, 0.0, 0.0, 0, 0);
-	action->getSender()->mousePress(&a, this);
+	return { _btn5Secs, _btn1Min, _btn5Mins, _btn30Mins, _btn1Hour, _btn1Day };
+}
+
+/**
+ * Changes the time speed. Only the current speed's button is shown.
+ * @param speed Button of the new speed.
+ */
+void GeoscapeState::setTimeSpeed(TextButton *speed)
+{
+	_timeSpeed = speed;
+	for (auto* button : getTimeSpeeds())
+	{
+		button->setVisible(button == speed);
+	}
+}
+
+/**
+ * Changes the time speed to the one of the pressed key.
+ * @param action Pointer to an action.
+ */
+void GeoscapeState::keyTimeSpeedPress(Action *action)
+{
+	const SDL_Keycode keys[] = { Options::keyGeoSpeed1, Options::keyGeoSpeed2, Options::keyGeoSpeed3, Options::keyGeoSpeed4, Options::keyGeoSpeed5, Options::keyGeoSpeed6 };
+	auto speeds = getTimeSpeeds();
+	for (size_t i = 0; i < speeds.size(); ++i)
+	{
+		if (action->getDetails()->key.key == keys[i])
+		{
+			setTimeSpeed(speeds[i]);
+			break;
+		}
+	}
+}
+
+/**
+ * Slows down the time by one step.
+ * @param action Pointer to an action.
+ */
+void GeoscapeState::btnSlowerClick(Action *)
+{
+	auto speeds = getTimeSpeeds();
+	auto current = std::find(speeds.begin(), speeds.end(), _timeSpeed);
+	if (current != speeds.begin())
+	{
+		setTimeSpeed(*(current - 1));
+	}
+}
+
+/**
+ * Speeds up the time by one step.
+ * @param action Pointer to an action.
+ */
+void GeoscapeState::btnFasterClick(Action *)
+{
+	auto speeds = getTimeSpeeds();
+	auto current = std::find(speeds.begin(), speeds.end(), _timeSpeed);
+	if (current + 1 != speeds.end())
+	{
+		setTimeSpeed(*(current + 1));
+	}
+}
+
+/**
+ * Gets the buttons of the bar, from left to right.
+ * @return The buttons.
+ */
+std::array<TextButton*, 6> GeoscapeState::getBarButtons() const
+{
+	return { _btnIntercept, _btnBases, _btnGraphs, _btnUfopaedia, _btnOptions, _btnFunding };
+}
+
+/**
+ * Moves the controller focus to the previous or next button of the bar,
+ * wrapping around at the ends, and hides the cursor while it's shown.
+ * @param step -1 for the previous button, 1 for the next.
+ */
+void GeoscapeState::moveFocusAlongBar(int step)
+{
+	auto bar = getBarButtons();
+	const int count = bar.size();
+	auto current = std::find(bar.begin(), bar.end(), getControllerFocus());
+	int next;
+	if (current == bar.end())
+	{
+		next = (step > 0) ? 0 : count - 1;
+	}
+	else
+	{
+		next = (current - bar.begin() + step + count) % count;
+	}
+	setControllerFocus(bar[next]);
+	_game->setControllerActive(true);
+}
+
+/**
+ * Places the button bar along the top of the screen, and below its
+ * right end the clock, funds, time speed and indicators, over the globe.
+ */
+void GeoscapeState::layout()
+{
+	int screenWidth = Options::baseXGeoscape;
+	int screenHeight = Options::baseYGeoscape;
+
+	_bg->setX((screenWidth - _bg->getWidth()) / 2);
+	_bg->setY((screenHeight - _bg->getHeight()) / 2);
+
+	auto bar = getBarButtons();
+	const int count = bar.size();
+	for (int i = 0; i < count; ++i)
+	{
+		int x = screenWidth * i / count;
+		bar[i]->setX(x);
+		bar[i]->setY(0);
+		bar[i]->setWidth(screenWidth * (i + 1) / count - x);
+	}
+
+	int x = screenWidth - 61;
+	int y = BAR_HEIGHT + 2;
+	_txtFunds->setX(x);
+	_txtFunds->setY(y);
+	_txtHour->setX(x);
+	_txtHour->setY(y + 7);
+	_txtHourSep->setX(x + 20);
+	_txtHourSep->setY(y + 7);
+	_txtMin->setX(x + 24);
+	_txtMin->setY(y + 7);
+	_txtMinSep->setX(x + 34);
+	_txtMinSep->setY(y + 7);
+	_txtSec->setX(x + 38);
+	_txtSec->setY(y + 7);
+	_txtWeekday->setX(x);
+	_txtWeekday->setY(y + 14);
+	_txtDay->setX(x);
+	_txtDay->setY(y + 21);
+	_txtMonth->setX(x + 29);
+	_txtMonth->setY(y + 21);
+	_txtYear->setX(x);
+	_txtYear->setY(y + 28);
+
+	y += 38;
+	_btnSlower->setX(x - 2);
+	_btnSlower->setY(y);
+	for (auto* button : getTimeSpeeds())
+	{
+		button->setX(x + 14);
+		button->setY(y);
+	}
+	_btnFaster->setX(x + 46);
+	_btnFaster->setY(y);
+
+	y += 15;
+	_txtSlacking->setX(x);
+	_txtSlacking->setY(y);
+	_txtTraining->setX(x);
+	_txtTraining->setY(y + 17);
+
+	_txtDebug->setX(0);
+	_txtDebug->setY(BAR_HEIGHT + 1);
+	_cbxRegion->setX(0);
+	_cbxZone->setX(154);
+	_cbxArea->setX(206);
+	_cbxCountry->setX(0);
+	for (auto* comboBox : { _cbxRegion, _cbxZone, _cbxArea, _cbxCountry })
+	{
+		comboBox->setY(BAR_HEIGHT + 37);
+	}
 }
 
 /**
@@ -4769,28 +4872,7 @@ void GeoscapeState::resize(int &dX, int &dY)
 	dY = Options::baseYResolution - dY;
 
 	_globe->resize();
-
-	for (auto* surface : _surfaces)
-	{
-		if (surface != _globe)
-		{
-			surface->setX(surface->getX() + dX);
-			surface->setY(surface->getY() + dY/2);
-		}
-	}
-
-	_bg->setX((_globe->getWidth() - _bg->getWidth()) / 2);
-	_bg->setY((_globe->getHeight() - _bg->getHeight()) / 2);
-
-	int height = (Options::baseYResolution - Screen::ORIGINAL_HEIGHT) / 2 + 10;
-	_sideTop->setHeight(height);
-	_sideTop->setY(_sidebar->getY() - height - 1);
-	_sideBottom->setHeight(height);
-	_sideBottom->setY(_sidebar->getY() + _sidebar->getHeight() + 1);
-
-	_sideLine->setHeight(Options::baseYResolution);
-	_sideLine->setY(0);
-	_sideLine->drawRect(0, 0, _sideLine->getWidth(), _sideLine->getHeight(), 15);
+	layout();
 }
 bool GeoscapeState::buttonsDisabled()
 {
