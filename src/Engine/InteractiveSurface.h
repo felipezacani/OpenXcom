@@ -46,6 +46,7 @@ protected:
 	std::map<Uint8, ActionHandler> _click, _press, _release;
 	ActionHandler _in, _over, _out;
 	std::map<SDL_Keycode, ActionHandler> _keyPress, _keyRelease;
+	std::map<SDL_GamepadButton, Uint8> _controllerClicks;
 	bool _isHovered, _isFocused, _listButton, _tftdMode, _controllerFocus;
 
 	/// Is this mouse button pressed?
@@ -79,6 +80,10 @@ public:
 	virtual bool moveControllerFocusWithin(int dx, int dy);
 	/// Gets where the controller clicks the surface.
 	virtual void getControllerClickPoint(int &x, int &y) const;
+	/// Sets the mouse button a controller button clicks the surface with.
+	void setControllerClick(SDL_GamepadButton button, Uint8 mouseButton);
+	/// Gets the mouse button a controller button clicks the surface with.
+	Uint8 getControllerClick(SDL_GamepadButton button) const;
 	/// Unpresses the surface.
 	virtual void unpress(State *state);
 	/// Hooks an action handler to a mouse click on the surface.

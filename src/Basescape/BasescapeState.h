@@ -44,6 +44,10 @@ private:
 	TextButton *_btnNewBase, *_btnBaseInfo, *_btnSoldiers, *_btnCrafts, *_btnFacilities, *_btnResearch, *_btnManufacture, *_btnTransfer, *_btnPurchase, *_btnSell, *_btnGeoscape;
 	Base *_base;
 	Globe *_globe;
+	bool _previousBasePulled, _nextBasePulled;
+
+	/// Switches to the previous or next base.
+	void switchBase(int step);
 public:
 	/// Creates the Basescape state.
 	BasescapeState(Base *base, Globe *globe);
@@ -51,6 +55,10 @@ public:
 	~BasescapeState();
 	/// Updates the base stats.
 	void init() override;
+	/// Switches bases with the controller triggers.
+	void think() override;
+	/// Gets the controller buttons and what they do on the base screen.
+	ControllerHelp getControllerHelp() const override;
 	/// Sets a new base to display.
 	void setBase(Base *base);
 	/// Handler for clicking the Build New Base button.

@@ -17,6 +17,7 @@
  * along with OpenXcom.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "BasescapeState.h"
+#include <algorithm>
 #include "../Engine/Game.h"
 #include "../Mod/Mod.h"
 #include "../Engine/LocalizedText.h"
@@ -68,7 +69,7 @@ namespace OpenXcom
  * @param base Pointer to the base to get info from.
  * @param globe Pointer to the Geoscape globe.
  */
-BasescapeState::BasescapeState(Base *base, Globe *globe) : _base(base), _globe(globe)
+BasescapeState::BasescapeState(Base *base, Globe *globe) : _base(base), _globe(globe), _previousBasePulled(false), _nextBasePulled(false)
 {
 	// Create objects
 	_txtFacility = new Text(192, 9, 0, 0);
@@ -134,6 +135,10 @@ BasescapeState::BasescapeState(Base *base, Globe *globe) : _base(base), _globe(g
 	_view->onMouseClick((ActionHandler)&BasescapeState::viewRightClick, SDL_BUTTON_RIGHT);
 	_view->onMouseClick((ActionHandler)&BasescapeState::viewMiddleClick, SDL_BUTTON_MIDDLE);
 	_view->onMouseOver((ActionHandler)&BasescapeState::viewMouseOver);
+	// Opening a facility is the common action, so it gets the controller's main button
+	_view->setControllerClick(SDL_GAMEPAD_BUTTON_SOUTH, SDL_BUTTON_RIGHT);
+	_view->setControllerClick(SDL_GAMEPAD_BUTTON_WEST, SDL_BUTTON_LEFT);
+	_view->setControllerClick(SDL_GAMEPAD_BUTTON_NORTH, SDL_BUTTON_MIDDLE);
 	_view->onMouseOut((ActionHandler)&BasescapeState::viewMouseOut);
 
 	_mini->setTexture(_game->getMod()->getSurfaceSet("BASEBITS.PCK"));
@@ -246,6 +251,61 @@ void BasescapeState::init()
 			_btnNewBase->setVisible(false);
 		}
 	}
+}
+
+/**
+ * Switches to the previous or next base when a controller trigger is pulled.
+ */
+void BasescapeState::think()
+{
+	State::think();
+
+	bool previous = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >= 0.5f;
+	bool next = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >= 0.5f;
+	if (previous && !_previousBasePulled)
+	{
+		switchBase(-1);
+	}
+	if (next && !_nextBasePulled)
+	{
+		switchBase(1);
+	}
+	_previousBasePulled = previous;
+	_nextBasePulled = next;
+}
+
+/**
+ * Switches to the previous or next base, wrapping around at the ends.
+ * @param step -1 for the previous base, 1 for the next.
+ */
+void BasescapeState::switchBase(int step)
+{
+	auto *bases = _game->getSavedGame()->getBases();
+	auto current = std::find(bases->begin(), bases->end(), _base);
+	if (bases->size() < 2 || current == bases->end())
+	{
+		return;
+	}
+	const int count = bases->size();
+	_base = bases->at((current - bases->begin() + step + count) % count);
+	init();
+}
+
+/**
+ * Gets the controller buttons and what they do on the base screen:
+ * the usual ones, plus the facility actions and switching bases.
+ * @return Pairs of button and action string IDs.
+ */
+ControllerHelp BasescapeState::getControllerHelp() const
+{
+	ControllerHelp help = State::getControllerHelp();
+	help.insert(help.end(), {
+		{ "STR_CONTROLLER_L2_R2", "STR_CONTROLLER_SWITCH_BASE" },
+		{ "STR_CONTROLLER_CROSS", "STR_CONTROLLER_OPEN_FACILITY" },
+		{ "STR_CONTROLLER_SQUARE", "STR_CONTROLLER_DISMANTLE_FACILITY" },
+		{ "STR_CONTROLLER_TRIANGLE", "STR_CONTROLLER_FACILITY_UFOPAEDIA" },
+	});
+	return help;
 }
 
 /**

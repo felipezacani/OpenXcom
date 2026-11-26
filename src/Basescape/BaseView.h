@@ -49,7 +49,7 @@ private:
 	Language *_lang;
 	int _gridX, _gridY;
 	int _selSizeX, _selSizeY;
-	Surface *_selector;
+	Surface *_selector, *_focusFrame;
 	bool _blink;
 	Timer *_timer;
 	Uint8 _redColor, _yellowColor, _greenColor;
@@ -57,6 +57,12 @@ private:
 	Uint8 _cellColor, _selectorColor;
 	/// Updates the neighborFacility's build time. This is for internal use only (reCalcQueuedBuildings()).
 	void updateNeighborFacilityBuildTime(BaseFacility* facility, BaseFacility* neighbor);
+	/// Checks if a square is inside the base.
+	static bool isInside(int x, int y);
+	/// Moves the selected square into the area the controller can select.
+	void clampControllerSquare();
+	/// Outlines the facility or square with the controller focus.
+	void updateFocusFrame();
 public:
 	/// Creates a new base view at the specified position and size.
 	BaseView(int width, int height, int x = 0, int y = 0);
@@ -96,6 +102,18 @@ public:
 	void mouseOver(Action *action, State *state) override;
 	/// Special handling for mouse hovering out.
 	void mouseOut(Action *action, State *state) override;
+	/// Checks if the base view can take the controller focus.
+	bool isControllerFocusable() const override;
+	/// The base view gets the controller focus first.
+	bool isControllerFocusFirst() const override;
+	/// Selects a square for the controller focus moving into the base view.
+	void enterControllerFocus(int dx, int dy) override;
+	/// Shows or hides the controller focus on the selected facility.
+	void setControllerFocus(bool focus) override;
+	/// Moves the controller focus through the facilities.
+	bool moveControllerFocusWithin(int dx, int dy) override;
+	/// Gets where the controller clicks the base view: the selected square.
+	void getControllerClickPoint(int &x, int &y) const override;
 
 	void setColor(Uint8 color) override;
 	void setSecondaryColor(Uint8 color) override;

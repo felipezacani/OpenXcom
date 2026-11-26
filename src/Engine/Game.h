@@ -74,9 +74,13 @@ private:
 	/// Moves the controller focus and keeps moving it while the direction is held.
 	void holdControllerDirection(int dx, int dy);
 	/// Clicks the element with the controller focus, or under the cursor.
-	void sendControllerClick(bool down);
-	/// Sends a left mouse button event at a window position.
-	void sendClickAt(float x, float y, bool down);
+	void sendControllerClick(SDL_GamepadButton button, bool down);
+	/// Sends a mouse button event at a window position.
+	void sendClickAt(float x, float y, Uint8 mouseButton, bool down);
+	/// Moves the mouse hover to the element with the controller focus.
+	void hoverControllerFocus();
+	/// Converts a screen position into a window position.
+	void screenToWindow(int x, int y, float &windowX, float &windowY) const;
 	/// Presses a key for the controller.
 	void sendControllerKey(SDL_Keycode key, bool down);
 

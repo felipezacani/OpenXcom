@@ -29,6 +29,7 @@
 #include "../Interface/Text.h"
 #include "../Engine/Timer.h"
 #include "../Engine/Options.h"
+#include "../fmath.h"
 #include <climits>
 #include "../Mod/Texture.h"
 
@@ -45,7 +46,7 @@ namespace OpenXcom
 BaseView::BaseView(int width, int height, int x, int y) : InteractiveSurface(width, height, x, y),
 	_base(0), _texture(0), _selFacility(0), _big(0), _small(0), _lang(0),
 	_gridX(0), _gridY(0), _selSizeX(0), _selSizeY(0),
-	_selector(0), _blink(true),
+	_selector(0), _focusFrame(0), _blink(true),
 	_redColor(0), _yellowColor(0), _greenColor(0), _highContrast(true),
 	_cellColor(0), _selectorColor(0)
 {
@@ -69,6 +70,7 @@ BaseView::BaseView(int width, int height, int x, int y) : InteractiveSurface(wid
 BaseView::~BaseView()
 {
 	delete _selector;
+	delete _focusFrame;
 	delete _timer;
 }
 
@@ -663,6 +665,10 @@ void BaseView::blit(SDL_Surface *surface)
 	{
 		_selector->blit(surface);
 	}
+	if (_focusFrame != 0)
+	{
+		_focusFrame->blit(surface);
+	}
 }
 
 /**
@@ -699,8 +705,159 @@ void BaseView::mouseOver(Action *action, State *state)
 			_selector->setVisible(false);
 		}
 	}
+	updateFocusFrame();
 
 	InteractiveSurface::mouseOver(action, state);
+}
+
+/**
+ * Checks if a square is inside the base.
+ * @param x X position of the square.
+ * @param y Y position of the square.
+ * @return True if it's inside.
+ */
+bool BaseView::isInside(int x, int y)
+{
+	return x >= 0 && x < BASE_SIZE && y >= 0 && y < BASE_SIZE;
+}
+
+/**
+ * Moves the selected square into the area the controller can select:
+ * the base, or where the facility being placed fits.
+ */
+void BaseView::clampControllerSquare()
+{
+	_gridX = Clamp(_gridX, 0, BASE_SIZE - std::max(_selSizeX, 1));
+	_gridY = Clamp(_gridY, 0, BASE_SIZE - std::max(_selSizeY, 1));
+	_selFacility = _facilities[_gridX][_gridY];
+}
+
+/**
+ * Outlines the facility or empty square with the controller focus.
+ * While placing a facility, the placement selector shows it instead.
+ */
+void BaseView::updateFocusFrame()
+{
+	delete _focusFrame;
+	_focusFrame = 0;
+	if (!_controllerFocus || _selSizeX > 0 || !isInside(_gridX, _gridY))
+	{
+		return;
+	}
+	int x = _gridX, y = _gridY, width = 1, height = 1;
+	BaseFacility *facility = _facilities[_gridX][_gridY];
+	if (facility)
+	{
+		x = facility->getX();
+		y = facility->getY();
+		width = facility->getRules()->getSizeX();
+		height = facility->getRules()->getSizeY();
+	}
+	_focusFrame = new Surface(width * GRID_SIZE, height * GRID_SIZE, _x + x * GRID_SIZE, _y + y * GRID_SIZE);
+	_focusFrame->setPalette(getPalette());
+	SDL_Rect r = { 0, 0, width * GRID_SIZE, height * GRID_SIZE };
+	_focusFrame->drawRect(&r, _selectorColor);
+	r.x++;
+	r.y++;
+	r.w -= 2;
+	r.h -= 2;
+	_focusFrame->drawRect(&r, 0);
+}
+
+/**
+ * Checks if the base view can take the controller focus,
+ * which it can while it's shown.
+ * @return Is it focusable?
+ */
+bool BaseView::isControllerFocusable() const
+{
+	return _visible && !_hidden;
+}
+
+/**
+ * Checks if the base view gets the controller focus first when a state
+ * opens, which it does, as its facilities are what the state is about.
+ * @return True.
+ */
+bool BaseView::isControllerFocusFirst() const
+{
+	return true;
+}
+
+/**
+ * Selects a square for the controller focus moving into the base view,
+ * keeping the last one selected.
+ * @param dx Horizontal direction the focus moves in.
+ * @param dy Vertical direction the focus moves in.
+ */
+void BaseView::enterControllerFocus(int, int)
+{
+	clampControllerSquare();
+}
+
+/**
+ * Shows or hides the controller focus on the selected facility or square.
+ * @param focus Does it have the controller focus?
+ */
+void BaseView::setControllerFocus(bool focus)
+{
+	InteractiveSurface::setControllerFocus(focus);
+	if (focus)
+	{
+		clampControllerSquare();
+	}
+	updateFocusFrame();
+}
+
+/**
+ * Moves the controller focus to the next facility or empty square in a
+ * direction, or while placing a facility, to the next square it fits on.
+ * @param dx Horizontal direction, -1 for left, 1 for right.
+ * @param dy Vertical direction, -1 for up, 1 for down.
+ * @return True if the focus moved, false at the edges of the base.
+ */
+bool BaseView::moveControllerFocusWithin(int dx, int dy)
+{
+	clampControllerSquare();
+	int x = _gridX + dx, y = _gridY + dy;
+	if (_selSizeX > 0)
+	{
+		if (x < 0 || y < 0 || x + _selSizeX > BASE_SIZE || y + _selSizeY > BASE_SIZE)
+		{
+			return false;
+		}
+	}
+	else
+	{
+		// Skip the rest of a facility spanning several squares
+		BaseFacility *current = _facilities[_gridX][_gridY];
+		while (current && isInside(x, y) && _facilities[x][y] == current)
+		{
+			x += dx;
+			y += dy;
+		}
+		if (!isInside(x, y))
+		{
+			return false;
+		}
+	}
+	_gridX = x;
+	_gridY = y;
+	_selFacility = _facilities[x][y];
+	updateFocusFrame();
+	return true;
+}
+
+/**
+ * Gets where the controller clicks the base view: the middle of the
+ * selected square, which is also where the mouse would select it.
+ * @param x Horizontal screen position.
+ * @param y Vertical screen position.
+ */
+void BaseView::getControllerClickPoint(int &x, int &y) const
+{
+	x = getX() + _gridX * GRID_SIZE + GRID_SIZE / 2;
+	y = getY() + _gridY * GRID_SIZE + GRID_SIZE / 2;
 }
 
 /**

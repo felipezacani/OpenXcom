@@ -177,17 +177,20 @@ void Game::run()
 
 			// Unpress buttons
 			_states.back()->resetAll();
-			updateControllerFocus();
 
-			// Refresh mouse position
-			SDL_Event ev;
-			float x, y;
-			SDL_GetMouseState(&x, &y);
-			ev.type = SDL_EVENT_MOUSE_MOTION;
-			ev.motion.x = x;
-			ev.motion.y = y;
-			Action action = Action(&ev, _screen->getXScale(), _screen->getYScale(), _screen->getCursorTopBlackBand(), _screen->getCursorLeftBlackBand());
-			_states.back()->handle(&action);
+			// Refresh mouse position, unless the controller focus has the hover
+			if (!isControllerFocusShown())
+			{
+				SDL_Event ev;
+				float x, y;
+				SDL_GetMouseState(&x, &y);
+				ev.type = SDL_EVENT_MOUSE_MOTION;
+				ev.motion.x = x;
+				ev.motion.y = y;
+				Action action = Action(&ev, _screen->getXScale(), _screen->getYScale(), _screen->getCursorTopBlackBand(), _screen->getCursorLeftBlackBand());
+				_states.back()->handle(&action);
+			}
+			updateControllerFocus();
 		}
 
 		// Process events
@@ -338,6 +341,7 @@ void Game::run()
 		{
 			_nextFocusRepeat = SDL_GetTicks() + FOCUS_REPEAT_INTERVAL;
 			_states.back()->moveControllerFocus(_heldX, _heldY);
+			hoverControllerFocus();
 		}
 		moveCursorWithStick();
 
@@ -530,13 +534,20 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 						{
 							_states.back()->cycleControllerFocus(event.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ? -1 : 1);
 							setControllerActive(true);
+							hoverControllerFocus();
 						}
 						return;
 					}
 					FALLTHROUGH;
 				default:
 				{
-					// Other buttons are up to the state
+					// Other buttons click the focus if it takes them, or are up to the state
+					InteractiveSurface *focus = _states.back()->getControllerFocus();
+					if (isControllerFocusShown() && focus && focus->getControllerClick((SDL_GamepadButton)event.gbutton.button))
+					{
+						sendControllerClick((SDL_GamepadButton)event.gbutton.button, down);
+						return;
+					}
 					SDL_Event stateEvent = event;
 					handleEvent(&stateEvent);
 					return;
@@ -549,7 +560,7 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 			}
 			if (event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH)
 			{
-				sendControllerClick(down);
+				sendControllerClick(SDL_GAMEPAD_BUTTON_SOUTH, down);
 			}
 			else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)
 			{
@@ -653,6 +664,7 @@ void Game::updateControllerFocus()
 	{
 		state->showControllerFocus(state == _states.back() && isControllerFocusShown());
 	}
+	hoverControllerFocus();
 }
 
 /**
@@ -697,15 +709,19 @@ void Game::holdControllerDirection(int dx, int dy)
 	{
 		_nextFocusRepeat = SDL_GetTicks() + FOCUS_REPEAT_DELAY;
 		_states.back()->moveControllerFocus(dx, dy);
+		hoverControllerFocus();
 	}
 }
 
 /**
- * Clicks the element with the controller focus, sending the same
- * left button events a mouse would send at its center.
+ * Clicks the element with the controller focus, sending the same mouse
+ * button events a mouse would send over it, with the mouse button the
+ * element maps the controller button to. Without the focus, the South
+ * button left-clicks at the cursor.
+ * @param button Controller button.
  * @param down Is the button pressed or released?
  */
-void Game::sendControllerClick(bool down)
+void Game::sendControllerClick(SDL_GamepadButton button, bool down)
 {
 	if (!_mouseActive)
 	{
@@ -714,37 +730,74 @@ void Game::sendControllerClick(bool down)
 	if (isControllerFocusShown())
 	{
 		InteractiveSurface *focus = _states.back()->getControllerFocus();
-		if (focus)
+		Uint8 mouseButton = focus ? focus->getControllerClick(button) : 0;
+		if (mouseButton)
 		{
 			int x, y;
+			float windowX, windowY;
 			focus->getControllerClickPoint(x, y);
-			sendClickAt(x * _screen->getXScale() + _screen->getCursorLeftBlackBand(), y * _screen->getYScale() + _screen->getCursorTopBlackBand(), down);
+			screenToWindow(x, y, windowX, windowY);
+			sendClickAt(windowX, windowY, mouseButton, down);
 		}
 	}
-	else
+	else if (button == SDL_GAMEPAD_BUTTON_SOUTH)
 	{
 		float x, y;
 		SDL_GetMouseState(&x, &y);
-		sendClickAt(x, y, down);
+		sendClickAt(x, y, SDL_BUTTON_LEFT, down);
 	}
 }
 
 /**
- * Sends the left mouse button events a mouse would send at a window position.
+ * Sends the mouse button events a mouse would send at a window position.
  * @param x Horizontal position in the window.
  * @param y Vertical position in the window.
+ * @param mouseButton Mouse button to press or release.
  * @param down Is the button pressed or released?
  */
-void Game::sendClickAt(float x, float y, bool down)
+void Game::sendClickAt(float x, float y, Uint8 mouseButton, bool down)
 {
 	SDL_Event event = {};
 	event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
-	event.button.button = SDL_BUTTON_LEFT;
+	event.button.button = mouseButton;
 	event.button.down = down;
 	event.button.clicks = 1;
 	event.button.x = x;
 	event.button.y = y;
 	handleEvent(&event);
+}
+
+/**
+ * Moves the mouse hover to the element with the controller focus, as if
+ * the mouse moved over it, so it shows what it shows on hover, like names.
+ */
+void Game::hoverControllerFocus()
+{
+	InteractiveSurface *focus = _states.back()->getControllerFocus();
+	if (!isControllerFocusShown() || !focus || !_mouseActive)
+	{
+		return;
+	}
+	int x, y;
+	focus->getControllerClickPoint(x, y);
+	SDL_Event event = {};
+	event.type = SDL_EVENT_MOUSE_MOTION;
+	screenToWindow(x, y, event.motion.x, event.motion.y);
+	handleEvent(&event);
+}
+
+/**
+ * Converts a position on the screen, in the game's pixels,
+ * into a position in the window, the way mouse events report it.
+ * @param x Horizontal screen position.
+ * @param y Vertical screen position.
+ * @param windowX Horizontal window position.
+ * @param windowY Vertical window position.
+ */
+void Game::screenToWindow(int x, int y, float &windowX, float &windowY) const
+{
+	windowX = x * _screen->getXScale() + _screen->getCursorLeftBlackBand();
+	windowY = y * _screen->getYScale() + _screen->getCursorTopBlackBand();
 }
 
 /**

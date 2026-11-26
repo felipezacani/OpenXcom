@@ -33,6 +33,7 @@ const SDL_Keycode InteractiveSurface::SDLK_ANY = (SDL_Keycode)-1; // using an un
  */
 InteractiveSurface::InteractiveSurface(int width, int height, int x, int y) : Surface(width, height, x, y), _buttonsPressed(0), _in(0), _over(0), _out(0), _isHovered(false), _isFocused(true), _listButton(false), _tftdMode(false), _controllerFocus(false)
 {
+	_controllerClicks[SDL_GAMEPAD_BUTTON_SOUTH] = SDL_BUTTON_LEFT;
 }
 
 /**
@@ -280,6 +281,29 @@ void InteractiveSurface::getControllerClickPoint(int &x, int &y) const
 {
 	x = getX() + getWidth() / 2;
 	y = getY() + getHeight() / 2;
+}
+
+/**
+ * Sets the mouse button a controller button clicks the surface with,
+ * while it has the controller focus. By default the South button
+ * left-clicks and the others don't click.
+ * @param button Controller button.
+ * @param mouseButton Mouse button, 0 for none.
+ */
+void InteractiveSurface::setControllerClick(SDL_GamepadButton button, Uint8 mouseButton)
+{
+	_controllerClicks[button] = mouseButton;
+}
+
+/**
+ * Gets the mouse button a controller button clicks the surface with.
+ * @param button Controller button.
+ * @return Mouse button, 0 for none.
+ */
+Uint8 InteractiveSurface::getControllerClick(SDL_GamepadButton button) const
+{
+	auto i = _controllerClicks.find(button);
+	return (i != _controllerClicks.end()) ? i->second : 0;
 }
 
 /**
