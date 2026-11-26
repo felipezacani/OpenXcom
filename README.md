@@ -159,9 +159,11 @@ For more details please check the [wiki](https://ufopaedia.org/index.php/Options
 
 OpenXcom requires the following developer libraries:
 
-- [SDL](https://www.libsdl.org) (libsdl1.2)
-- [SDL\_mixer](https://www.libsdl.org/projects/SDL_mixer/) (libsdl-mixer1.2)
-- [SDL\_image](https://www.libsdl.org/projects/SDL_image/) (libsdl-image1.2)
+- [SDL](https://www.libsdl.org) 3.4 or newer (libsdl3)
+- [SDL\_mixer](https://github.com/libsdl-org/SDL_mixer) 3 (libsdl3-mixer)
+- [SDL\_image](https://github.com/libsdl-org/SDL_image) 3 (libsdl3-image)
+
+Builds of these for Visual C++ are included in the `deps` folder.
 
 The source code includes files for the following build tools:
 

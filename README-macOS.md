@@ -6,18 +6,16 @@ To successfully build an OpenXcom macOS bundle you will need relevant dependenci
 
 The dependencies you require are following:
 - cmake, version 3.12.0 or later
-- SDL (libsdl1.2)
-- SDL_mixer (libsdl-mixer1.2)
-- SDL_image (libsdl-image1.2)
+- SDL 3.4 or later (sdl3)
+- SDL_mixer 3 (sdl3_mixer)
+- SDL_image 3 (sdl3_image)
 
-CMake is used to configure the project. Download it [manually](https://cmake.org/download/) or install it with [Homebrew](https://brew.sh) (`brew install cmake`).
-
-The easiest way of getting library dependencies is [MacPorts](https://www.macports.org/):
+The easiest way of getting them is [Homebrew](https://brew.sh):
 ```sh
-port -N install libsdl -compat +legacy libsdl_image libsdl_mixer
+brew install cmake sdl3 sdl3_image sdl3_mixer
 ```
 
-Following instructions assume MacPorts is installed in default prefix `/opt/local`. If you installed ports into different location, replace it.
+Following instructions assume Homebrew is installed in its default prefix `/opt/homebrew`. If you installed it into a different location, replace it.
 
 ## Building
 This project has two ways to build: one with make and the other with Xcode.  The make way is typically used for CI builds and produces a similar artifact as the Linux build.  If you're just looking to get a quick build, this is a good way to do so.  The Xcode way is useful if you're developing features (or bug fixes) and require the need for a debugger or an IDE experience.
@@ -25,7 +23,7 @@ This project has two ways to build: one with make and the other with Xcode.  The
 ### Make
 1. In the root of the repository, generate the Makefile with cmake (Release is also a valid build type):
     ```
-    cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=/opt/local -B build .
+    cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=/opt/homebrew -B build .
     ```
 1. Copy the vanilla game assets (UFO/TFTD) into the build's `bin/` directory. If the game is next to the repo, cd into game and run:
     ```sh
@@ -42,7 +40,7 @@ This project has two ways to build: one with make and the other with Xcode.  The
 ### Xcode
 1. In the root of the repository, generate the XCode project file with cmake (Release is also a valid build type):
     ```sh
-    cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=/opt/local -G Xcode -B build .
+    cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH=/opt/homebrew -G Xcode -B build .
     ```
 1. Open the `OpenXcom.xcodeproj` in Xcode.
 1. Copy the vanilla game assets (UFO/TFTD) into the build's `bin/` directory.

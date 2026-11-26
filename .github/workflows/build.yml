@@ -1,0 +1,56 @@
+name: Build
+on:
+  push:
+    branches:
+      - sdl3
+  workflow_dispatch:
+jobs:
+  windows:
+    name: Windows (${{ matrix.platform }})
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        platform: [Win32, x64]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Add msbuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Compile source
+        run: msbuild src\OpenXcom.2010.sln /v:minimal /m /p:Configuration=Release /p:Platform=${{ matrix.platform }}
+
+  linux:
+    name: Linux
+    runs-on: ubuntu-latest
+    # SDL3_mixer is packaged from Ubuntu 26.10 on
+    container: ubuntu:26.10
+    steps:
+      - name: Install packages
+        run: |
+          apt-get update
+          apt-get -yq --no-install-recommends install ca-certificates git cmake make g++ libgl-dev libsdl3-dev libsdl3-image-dev libsdl3-mixer-dev
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile source
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j$(nproc)
+
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    steps:
+      - name: Install libraries
+        run: brew install sdl3 sdl3_image sdl3_mixer
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Compile source
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=$(brew --prefix)
+          cmake --build build -j$(sysctl -n hw.ncpu)

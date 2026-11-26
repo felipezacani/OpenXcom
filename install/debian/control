@@ -5,9 +5,9 @@ Maintainer: Krzysztof Knapik <knapsu@gmail.com>
 Build-Depends:
 	debhelper (>=9),
 	cmake,
-	libsdl1.2-dev,
-	libsdl-mixer1.2-dev,
-	libsdl-image1.2-dev,
+	libsdl3-dev,
+	libsdl3-mixer-dev,
+	libsdl3-image-dev,
 	libyaml-cpp-dev (>= 0.5.3),
 	libboost-dev
 Standards-Version: 3.9.6

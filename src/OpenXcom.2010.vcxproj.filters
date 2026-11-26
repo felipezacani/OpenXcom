@@ -720,6 +720,9 @@
     <ClCompile Include="Engine\Adlib\fmopl.cpp">
       <Filter>Engine\Adlib</Filter>
     </ClCompile>
+    <ClCompile Include="Engine\Audio.cpp">
+      <Filter>Engine</Filter>
+    </ClCompile>
     <ClCompile Include="Interface\ScrollBar.cpp">
       <Filter>Interface</Filter>
     </ClCompile>
@@ -1971,6 +1974,9 @@
     </ClInclude>
     <ClInclude Include="Engine\Adlib\fmopl.h">
       <Filter>Engine\Adlib</Filter>
+    </ClInclude>
+    <ClInclude Include="Engine\Audio.h">
+      <Filter>Engine</Filter>
     </ClInclude>
     <ClInclude Include="Engine\AdlibMusic.h">
       <Filter>Engine</Filter>
