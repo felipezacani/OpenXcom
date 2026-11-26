@@ -2,7 +2,7 @@ name: Build
 on:
   push:
     branches:
-      - sdl3
+      - oxce-plus
   workflow_dispatch:
 jobs:
   windows:
