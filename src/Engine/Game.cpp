@@ -23,6 +23,7 @@
 #include <sstream>
 #include "Audio.h"
 #include "State.h"
+#include "InteractiveSurface.h"
 #include "Screen.h"
 #include "Sound.h"
 #include "Music.h"
@@ -50,19 +51,31 @@ namespace OpenXcom
 
 const double Game::VOLUME_GRADIENT = 10.0;
 
+namespace
+{
+
+// How far the stick has to be pushed to move the controller focus
+const Sint16 STICK_THRESHOLD = SDL_JOYSTICK_AXIS_MAX / 2;
+// When the focus starts and keeps moving while a direction is held, in ms
+const Uint64 FOCUS_REPEAT_DELAY = 400;
+const Uint64 FOCUS_REPEAT_INTERVAL = 120;
+
+}
+
 /**
  * Starts up all the SDL subsystems,
  * creates the display screen and sets up the cursor.
  * @param title Title of the game window.
  */
-Game::Game(const std::string &title) : _screen(0), _cursor(0), _lang(0), _save(0), _mod(0), _quit(false), _init(false), _update(false),  _mouseActive(true), _timeUntilNextFrame(0),
+Game::Game(const std::string &title) : _screen(0), _cursor(0), _lang(0), _save(0), _mod(0), _quit(false), _init(false), _update(false),  _mouseActive(true), _controllerActive(false),
+	_heldX(0), _heldY(0), _stickX(0), _stickY(0), _nextFocusRepeat(0), _timeUntilNextFrame(0),
 	_ctrl(false), _alt(false), _shift(false), _rmb(false), _mmb(false), _scrollStep(1)
 {
 	Options::reload = false;
 	Options::mute = false;
 
 	// Initialize SDL
-	if (!SDL_Init(SDL_INIT_VIDEO))
+	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
 	{
 		Log(LOG_ERROR) << SDL_GetError();
 		Log(LOG_WARNING) << "No video detected, quit.";
@@ -154,10 +167,15 @@ void Game::run()
 		if (!_init)
 		{
 			_init = true;
+			openGamepads();
 			_states.back()->init();
 
 			// Unpress buttons
 			_states.back()->resetAll();
+			for (auto* state : _states)
+			{
+				state->showControllerFocus(_controllerActive && state == _states.back());
+			}
 
 			// Refresh mouse position
 			SDL_Event ev;
@@ -175,6 +193,8 @@ void Game::run()
 		{
 			if (CrossPlatform::isQuitShortcut(_event))
 				_event.type = SDL_EVENT_QUIT;
+			if (_event.type == SDL_EVENT_MOUSE_MOTION || _event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || _event.type == SDL_EVENT_MOUSE_WHEEL)
+				setControllerActive(false);
 			if (_event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || _event.type == SDL_EVENT_MOUSE_BUTTON_UP)
 			{
 				// SDL3 numbers the thumb buttons where the engine has the wheel
@@ -243,6 +263,15 @@ void Game::run()
 					if (_event.key.repeat && !SDL_TextInputActive(_screen->getWindow())) continue;
 					handleEvent(&_event);
 					break;
+				case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+				case SDL_EVENT_GAMEPAD_BUTTON_UP:
+				case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+					runningState = RUNNING;
+					FALLTHROUGH;
+				case SDL_EVENT_GAMEPAD_ADDED:
+				case SDL_EVENT_GAMEPAD_REMOVED:
+					handleGamepadEvent(_event);
+					break;
 				case SDL_EVENT_MOUSE_WHEEL:
 				{
 					// The engine sees the wheel as buttons, the way SDL 1.2 reported it
@@ -300,6 +329,13 @@ void Game::run()
 				// can be initialized before processing new events
 				break;
 			}
+		}
+
+		// Keep moving the controller focus while a direction is held
+		if ((_heldX || _heldY) && SDL_GetTicks() >= _nextFocusRepeat)
+		{
+			_nextFocusRepeat = SDL_GetTicks() + FOCUS_REPEAT_INTERVAL;
+			_states.back()->moveControllerFocus(_heldX, _heldY);
 		}
 
 		// Process rendering
@@ -408,6 +444,200 @@ void Game::handleEvent(SDL_Event *event)
 		}
 	}
 	_states.back()->handle(&action);
+}
+
+/**
+ * Opens the connected controllers that aren't open yet. Besides reacting
+ * to connections, this is done whenever a state starts, since other
+ * event loops (like the intro's) can swallow the connection events.
+ */
+void Game::openGamepads()
+{
+	int count = 0;
+	SDL_JoystickID *gamepads = SDL_GetGamepads(&count);
+	for (int i = 0; i < count; ++i)
+	{
+		if (SDL_GetGamepadFromID(gamepads[i]))
+		{
+			continue;
+		}
+		SDL_Gamepad *gamepad = SDL_OpenGamepad(gamepads[i]);
+		if (gamepad)
+		{
+			Log(LOG_INFO) << "Controller connected: " << SDL_GetGamepadName(gamepad);
+		}
+		else
+		{
+			Log(LOG_ERROR) << SDL_GetError();
+		}
+	}
+	SDL_free(gamepads);
+}
+
+/**
+ * Handles controllers being connected and disconnected, and turns
+ * their buttons and left stick into moving the controller focus,
+ * clicking (South button) and cancelling (East button).
+ * After using the mouse, the first controller input only shows the focus.
+ * @param event Gamepad event.
+ */
+void Game::handleGamepadEvent(const SDL_Event &event)
+{
+	switch (event.type)
+	{
+		case SDL_EVENT_GAMEPAD_ADDED:
+			openGamepads();
+			break;
+		case SDL_EVENT_GAMEPAD_REMOVED:
+			SDL_CloseGamepad(SDL_GetGamepadFromID(event.gdevice.which));
+			Log(LOG_INFO) << "Controller disconnected.";
+			break;
+		case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+		case SDL_EVENT_GAMEPAD_BUTTON_UP:
+		{
+			bool down = event.gbutton.down;
+			if (down && !_controllerActive)
+			{
+				setControllerActive(true);
+				break;
+			}
+			int dx = 0, dy = 0;
+			switch (event.gbutton.button)
+			{
+				case SDL_GAMEPAD_BUTTON_SOUTH:
+					sendControllerClick(down);
+					break;
+				case SDL_GAMEPAD_BUTTON_EAST:
+					sendControllerKey(Options::keyCancel, down);
+					break;
+				case SDL_GAMEPAD_BUTTON_DPAD_LEFT: dx = -1; break;
+				case SDL_GAMEPAD_BUTTON_DPAD_RIGHT: dx = 1; break;
+				case SDL_GAMEPAD_BUTTON_DPAD_UP: dy = -1; break;
+				case SDL_GAMEPAD_BUTTON_DPAD_DOWN: dy = 1; break;
+				default: break;
+			}
+			if (down && (dx || dy))
+			{
+				holdControllerDirection(dx, dy);
+			}
+			else if (!down && dx == _heldX && dy == _heldY)
+			{
+				holdControllerDirection(0, 0);
+			}
+			break;
+		}
+		case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+		{
+			if (event.gaxis.axis != SDL_GAMEPAD_AXIS_LEFTX && event.gaxis.axis != SDL_GAMEPAD_AXIS_LEFTY)
+			{
+				break;
+			}
+			// Follow whichever axis is pushed further, once it's pushed far enough
+			SDL_Gamepad *gamepad = SDL_GetGamepadFromID(event.gaxis.which);
+			int x = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX);
+			int y = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY);
+			int dx = 0, dy = 0;
+			if (std::max(std::abs(x), std::abs(y)) >= STICK_THRESHOLD)
+			{
+				if (std::abs(x) > std::abs(y))
+					dx = (x > 0) ? 1 : -1;
+				else
+					dy = (y > 0) ? 1 : -1;
+			}
+			if (dx == _stickX && dy == _stickY)
+			{
+				break;
+			}
+			bool released = (_heldX == _stickX && _heldY == _stickY);
+			_stickX = dx;
+			_stickY = dy;
+			if ((dx || dy) && !_controllerActive)
+			{
+				setControllerActive(true);
+			}
+			else if (dx || dy || released)
+			{
+				holdControllerDirection(dx, dy);
+			}
+			break;
+		}
+		default:
+			break;
+	}
+}
+
+/**
+ * Switches between controller and mouse input: the controller
+ * hides the mouse cursor and shows the focus, the mouse does the opposite.
+ * @param active Is the controller being used?
+ */
+void Game::setControllerActive(bool active)
+{
+	if (_controllerActive == active)
+	{
+		return;
+	}
+	_controllerActive = active;
+	_cursor->setVisible(_mouseActive && !active);
+	_states.back()->showControllerFocus(active);
+	if (!active)
+	{
+		holdControllerDirection(0, 0);
+	}
+}
+
+/**
+ * Moves the controller focus in a direction, and keeps
+ * moving it there while the direction is held.
+ * @param dx Horizontal direction, 0 to stop holding.
+ * @param dy Vertical direction, 0 to stop holding.
+ */
+void Game::holdControllerDirection(int dx, int dy)
+{
+	_heldX = dx;
+	_heldY = dy;
+	if (dx || dy)
+	{
+		_nextFocusRepeat = SDL_GetTicks() + FOCUS_REPEAT_DELAY;
+		_states.back()->moveControllerFocus(dx, dy);
+	}
+}
+
+/**
+ * Clicks the element with the controller focus, sending the same
+ * left button events a mouse would send at its center.
+ * @param down Is the button pressed or released?
+ */
+void Game::sendControllerClick(bool down)
+{
+	InteractiveSurface *focus = _states.back()->getControllerFocus();
+	if (!focus || !_mouseActive)
+	{
+		return;
+	}
+	SDL_Event event = {};
+	event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+	event.button.button = SDL_BUTTON_LEFT;
+	event.button.down = down;
+	event.button.clicks = 1;
+	event.button.x = (focus->getX() + focus->getWidth() / 2) * _screen->getXScale() + _screen->getCursorLeftBlackBand();
+	event.button.y = (focus->getY() + focus->getHeight() / 2) * _screen->getYScale() + _screen->getCursorTopBlackBand();
+	handleEvent(&event);
+}
+
+/**
+ * Presses or releases a key for the controller, the same way the keyboard would.
+ * @param key Key to press.
+ * @param down Is the key pressed or released?
+ */
+void Game::sendControllerKey(SDL_Keycode key, bool down)
+{
+	SDL_Event event = {};
+	event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+	event.key.key = key;
+	event.key.scancode = SDL_GetScancodeFromKey(key, NULL);
+	event.key.down = down;
+	handleEvent(&event);
 }
 
 /**
@@ -543,7 +773,7 @@ void Game::loadMods()
 void Game::setMouseActive(bool active)
 {
 	_mouseActive = active;
-	_cursor->setVisible(active);
+	_cursor->setVisible(active && !_controllerActive);
 }
 
 /**

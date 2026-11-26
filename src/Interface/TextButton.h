@@ -75,6 +75,8 @@ public:
 	std::string getText() const;
 	/// Sets the text button's group.
 	void setGroup(TextButton **group);
+	/// Checks if the text button can take the controller focus.
+	bool isControllerFocusable() const override;
 	/// Sets the text button's palette.
 	void setPalette(const SDL_Color *colors, int firstcolor = 0, int ncolors = 256) override;
 	/// Draws the text button.

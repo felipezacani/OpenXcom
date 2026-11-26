@@ -19,6 +19,7 @@
 #include "State.h"
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
 #include "InteractiveSurface.h"
 #include "Game.h"
 #include "Screen.h"
@@ -51,7 +52,7 @@ Game* State::_game = 0;
  * By default states are full-screen.
  * @param game Pointer to the core game.
  */
-State::State() : _screen(true), _soundPlayed(false), _modal(0), _ruleInterface(0), _ruleInterfaceParent(0), _customSound(nullptr)
+State::State() : _screen(true), _soundPlayed(false), _modal(0), _controllerFocus(0), _controllerFocusShown(false), _ruleInterface(0), _ruleInterfaceParent(0), _customSound(nullptr)
 {
 	// initialize palette to all black
 	memset(_palette, 0, sizeof(_palette));
@@ -410,6 +411,101 @@ void State::resetAll()
 			s->unpress(this);
 			//s->setFocus(false);
 		}
+	}
+}
+
+/**
+ * Checks if a child element can take the controller focus.
+ * While a modal element is open, nothing else can.
+ * @param surface Pointer to the element.
+ * @return Is it focusable?
+ */
+bool State::isControllerFocusable(InteractiveSurface *surface) const
+{
+	return surface && surface->isControllerFocusable() && (!_modal || surface == _modal);
+}
+
+/**
+ * Gives a child element the controller focus, taking it from the previous one.
+ * @param surface Pointer to the element.
+ */
+void State::setControllerFocus(InteractiveSurface *surface)
+{
+	if (_controllerFocus)
+	{
+		_controllerFocus->setControllerFocus(false);
+	}
+	_controllerFocus = surface;
+	_controllerFocus->setControllerFocus(_controllerFocusShown);
+}
+
+/**
+ * Gets the child element with the controller focus,
+ * if it can still have it.
+ * @return Pointer to the element, or 0 if none.
+ */
+InteractiveSurface *State::getControllerFocus() const
+{
+	return isControllerFocusable(_controllerFocus) ? _controllerFocus : 0;
+}
+
+/**
+ * Moves the controller focus to the nearest focusable element in a direction,
+ * preferring elements in line with the current one.
+ * If nothing has the focus, the first focusable element gets it.
+ * @param dx Horizontal direction, -1 for left, 1 for right.
+ * @param dy Vertical direction, -1 for up, 1 for down.
+ */
+void State::moveControllerFocus(int dx, int dy)
+{
+	InteractiveSurface *current = getControllerFocus();
+	InteractiveSurface *next = 0;
+	int bestScore = INT_MAX;
+	for (auto* surface : _surfaces)
+	{
+		InteractiveSurface *candidate = dynamic_cast<InteractiveSurface*>(surface);
+		if (candidate == current || !isControllerFocusable(candidate))
+		{
+			continue;
+		}
+		if (!current)
+		{
+			next = candidate;
+			break;
+		}
+		// Distance between the centers, along and across the direction
+		int x = candidate->getX() + candidate->getWidth() / 2 - (current->getX() + current->getWidth() / 2);
+		int y = candidate->getY() + candidate->getHeight() / 2 - (current->getY() + current->getHeight() / 2);
+		int along = x * dx + y * dy;
+		int across = std::abs(x * dy) + std::abs(y * dx);
+		int score = along + 2 * across;
+		if (along > 0 && score < bestScore)
+		{
+			bestScore = score;
+			next = candidate;
+		}
+	}
+	if (next)
+	{
+		setControllerFocus(next);
+	}
+}
+
+/**
+ * Shows or hides the controller focus. Showing it with nothing
+ * focused gives the focus to the first focusable element.
+ * @param show Show the focus?
+ */
+void State::showControllerFocus(bool show)
+{
+	_controllerFocusShown = show;
+	if (show && !getControllerFocus())
+	{
+		moveControllerFocus(0, 0);
+	}
+	else if (_controllerFocus)
+	{
+		_controllerFocus->setControllerFocus(show);
 	}
 }
 

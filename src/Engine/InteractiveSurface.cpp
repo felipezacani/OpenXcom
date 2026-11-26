@@ -31,7 +31,7 @@ const SDL_Keycode InteractiveSurface::SDLK_ANY = (SDL_Keycode)-1; // using an un
  * @param x X position in pixels.
  * @param y Y position in pixels.
  */
-InteractiveSurface::InteractiveSurface(int width, int height, int x, int y) : Surface(width, height, x, y), _buttonsPressed(0), _in(0), _over(0), _out(0), _isHovered(false), _isFocused(true), _listButton(false), _tftdMode(false)
+InteractiveSurface::InteractiveSurface(int width, int height, int x, int y) : Surface(width, height, x, y), _buttonsPressed(0), _in(0), _over(0), _out(0), _isHovered(false), _isFocused(true), _listButton(false), _tftdMode(false), _controllerFocus(false)
 {
 }
 
@@ -217,6 +217,26 @@ void InteractiveSurface::setFocus(bool focus, bool modal)
 bool InteractiveSurface::isFocused() const
 {
 	return _isFocused;
+}
+
+/**
+ * Checks if the surface can take the controller focus,
+ * so a controller can move to it and click it.
+ * @return Is it focusable?
+ */
+bool InteractiveSurface::isControllerFocusable() const
+{
+	return false;
+}
+
+/**
+ * Shows or hides the controller focus on the surface.
+ * @param focus Does it have the controller focus?
+ */
+void InteractiveSurface::setControllerFocus(bool focus)
+{
+	_controllerFocus = focus;
+	_redraw = true;
 }
 
 /**

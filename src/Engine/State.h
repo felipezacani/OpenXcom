@@ -55,12 +55,19 @@ protected:
 	bool _screen;
 	bool _soundPlayed;
 	InteractiveSurface *_modal;
+	InteractiveSurface *_controllerFocus;
+	bool _controllerFocusShown;
 	RuleInterface *_ruleInterface;
 	RuleInterface *_ruleInterfaceParent;
 	const Sound* _customSound;
 
 	SDL_Color _palette[256];
 	Uint8 _cursorColor;
+
+	/// Checks if a child element can take the controller focus.
+	bool isControllerFocusable(InteractiveSurface *surface) const;
+	/// Gives a child element the controller focus.
+	void setControllerFocus(InteractiveSurface *surface);
 public:
 	/// Creates a new state linked to a game.
 	State();
@@ -104,6 +111,12 @@ public:
 	void showAll();
 	/// Resets all the state surfaces.
 	void resetAll();
+	/// Gets the child element with the controller focus.
+	InteractiveSurface *getControllerFocus() const;
+	/// Moves the controller focus to the nearest element in a direction.
+	void moveControllerFocus(int dx, int dy);
+	/// Shows or hides the controller focus.
+	void showControllerFocus(bool show);
 	/// Get the localized text.
 	LocalizedText tr(const std::string &id) const;
 	/// Get the localized text.

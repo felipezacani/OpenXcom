@@ -181,6 +181,16 @@ void TextButton::setGroup(TextButton **group)
 }
 
 /**
+ * Checks if the text button can take the controller focus,
+ * which it can while it's shown.
+ * @return Is it focusable?
+ */
+bool TextButton::isControllerFocusable() const
+{
+	return _visible && !_hidden;
+}
+
+/**
  * Replaces a certain amount of colors in the surface's palette.
  * @param colors Pointer to the set of colors.
  * @param firstcolor Offset of the first color to replace.
@@ -270,6 +280,17 @@ void TextButton::draw()
 		}
 	}
 	_text->setInvert(press);
+
+	if (_controllerFocus)
+	{
+		// Outline the button in its text color
+		Uint8 focusColor = _text->getColor();
+		Sint16 right = getWidth() - 1, bottom = getHeight() - 1;
+		drawLine(0, 0, right, 0, focusColor);
+		drawLine(0, bottom, right, bottom, focusColor);
+		drawLine(0, 0, 0, bottom, focusColor);
+		drawLine(right, 0, right, bottom, focusColor);
+	}
 
 	_text->blit(this->getSurface());
 }

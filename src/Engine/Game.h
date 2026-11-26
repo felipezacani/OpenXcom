@@ -53,7 +53,9 @@ private:
 	Mod *_mod;
 	bool _quit, _init, _update;
 	FpsCounter *_fpsCounter;
-	bool _mouseActive;
+	bool _mouseActive, _controllerActive;
+	int _heldX, _heldY, _stickX, _stickY;
+	Uint64 _nextFocusRepeat;
 	unsigned int _timeOfLastFrame;
 	int _timeUntilNextFrame;
 	bool _ctrl, _alt, _shift, _rmb, _mmb;
@@ -61,6 +63,18 @@ private:
 	static const double VOLUME_GRADIENT;
 	/// Passes an event to the screen, cursor, global shortcuts and the active state.
 	void handleEvent(SDL_Event *event);
+	/// Opens the connected controllers that aren't open yet.
+	void openGamepads();
+	/// Handles controllers being connected and their buttons and sticks.
+	void handleGamepadEvent(const SDL_Event &event);
+	/// Switches between controller and mouse input.
+	void setControllerActive(bool active);
+	/// Moves the controller focus and keeps moving it while the direction is held.
+	void holdControllerDirection(int dx, int dy);
+	/// Clicks the element with the controller focus.
+	void sendControllerClick(bool down);
+	/// Presses a key for the controller.
+	void sendControllerKey(SDL_Keycode key, bool down);
 
 public:
 	/// Creates a new game and initializes SDL.
