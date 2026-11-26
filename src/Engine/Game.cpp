@@ -72,7 +72,7 @@ const Uint64 FOCUS_REPEAT_INTERVAL = 120;
  * creates the display screen and sets up the cursor.
  * @param title Title of the game window.
  */
-Game::Game(const std::string &title) : _screen(0), _cursor(0), _lang(0), _save(0), _mod(0), _quit(false), _init(false), _update(false),  _mouseActive(true), _controllerActive(false),
+Game::Game(const std::string &title) : _screen(0), _cursor(0), _lang(0), _save(0), _mod(0), _quit(false), _init(false), _update(false),  _mouseActive(true), _controllerActive(false), _controllerFocusShown(false),
 	_heldX(0), _heldY(0), _stickX(0), _stickY(0), _nextFocusRepeat(0), _lastCursorMove(0), _timeUntilNextFrame(0),
 	_ctrl(false), _alt(false), _shift(false), _rmb(false), _mmb(false), _scrollStep(1)
 {
@@ -341,9 +341,14 @@ void Game::run()
 		{
 			_nextFocusRepeat = SDL_GetTicks() + FOCUS_REPEAT_INTERVAL;
 			_states.back()->moveControllerFocus(_heldX, _heldY);
-			hoverControllerFocus();
+			updateControllerFocus();
 		}
 		moveCursorWithStick();
+		// Follow the states starting or stopping to use the focus on their own, like dogfights
+		if (isControllerFocusShown() != _controllerFocusShown)
+		{
+			updateControllerFocus();
+		}
 
 		// Process rendering
 		if (runningState != PAUSED)
@@ -534,7 +539,7 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 						{
 							_states.back()->cycleControllerFocus(event.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ? -1 : 1);
 							setControllerActive(true);
-							hoverControllerFocus();
+							updateControllerFocus();
 						}
 						return;
 					}
@@ -659,7 +664,8 @@ bool Game::isControllerFocusShown() const
  */
 void Game::updateControllerFocus()
 {
-	_cursor->setVisible(_mouseActive && !isControllerFocusShown());
+	_controllerFocusShown = isControllerFocusShown();
+	_cursor->setVisible(_mouseActive && !_controllerFocusShown);
 	for (auto* state : _states)
 	{
 		state->showControllerFocus(state == _states.back() && isControllerFocusShown());
@@ -709,7 +715,7 @@ void Game::holdControllerDirection(int dx, int dy)
 	{
 		_nextFocusRepeat = SDL_GetTicks() + FOCUS_REPEAT_DELAY;
 		_states.back()->moveControllerFocus(dx, dy);
-		hoverControllerFocus();
+		updateControllerFocus();
 	}
 }
 

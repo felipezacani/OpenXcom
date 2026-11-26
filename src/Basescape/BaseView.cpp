@@ -753,15 +753,7 @@ void BaseView::updateFocusFrame()
 		width = facility->getRules()->getSizeX();
 		height = facility->getRules()->getSizeY();
 	}
-	_focusFrame = new Surface(width * GRID_SIZE, height * GRID_SIZE, _x + x * GRID_SIZE, _y + y * GRID_SIZE);
-	_focusFrame->setPalette(getPalette());
-	SDL_Rect r = { 0, 0, width * GRID_SIZE, height * GRID_SIZE };
-	_focusFrame->drawRect(&r, _selectorColor);
-	r.x++;
-	r.y++;
-	r.w -= 2;
-	r.h -= 2;
-	_focusFrame->drawRect(&r, 0);
+	_focusFrame = createFocusFrame(_x + x * GRID_SIZE, _y + y * GRID_SIZE, width * GRID_SIZE, height * GRID_SIZE, _selectorColor);
 }
 
 /**

@@ -53,7 +53,7 @@ private:
 	Mod *_mod;
 	bool _quit, _init, _update;
 	FpsCounter *_fpsCounter;
-	bool _mouseActive, _controllerActive;
+	bool _mouseActive, _controllerActive, _controllerFocusShown;
 	int _heldX, _heldY, _stickX, _stickY;
 	Uint64 _nextFocusRepeat, _lastCursorMove;
 	unsigned int _timeOfLastFrame;

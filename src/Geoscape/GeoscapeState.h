@@ -86,8 +86,10 @@ public:
 	void init() override;
 	/// Runs the timer.
 	void think() override;
-	/// The geoscape is played with the cursor, the focus only moves along the bar.
-	bool usesControllerFocus() const override { return false; }
+	/// Checks if the controller moves a focus between buttons, which it does in dogfights.
+	bool usesControllerFocus() const override;
+	/// Gets the elements the controller focus can move between.
+	std::vector<InteractiveSurface*> getControllerFocusCandidates() const override;
 	/// Gets the controller buttons and what they do on the geoscape.
 	ControllerHelp getControllerHelp() const override;
 	/// Displays the game time/date. (+Funds)

@@ -221,6 +221,30 @@ bool InteractiveSurface::isFocused() const
 }
 
 /**
+ * Creates a frame outlining an area, to blit over it while it has
+ * the controller focus, for surfaces that can't draw it themselves.
+ * @param x X position of the area.
+ * @param y Y position of the area.
+ * @param width Width of the area.
+ * @param height Height of the area.
+ * @param color Color of the outline.
+ * @return The frame, to be deleted by the caller.
+ */
+Surface *InteractiveSurface::createFocusFrame(int x, int y, int width, int height, Uint8 color) const
+{
+	Surface *frame = new Surface(width, height, x, y);
+	frame->setPalette(getPalette());
+	SDL_Rect r = { 0, 0, width, height };
+	frame->drawRect(&r, color);
+	r.x++;
+	r.y++;
+	r.w -= 2;
+	r.h -= 2;
+	frame->drawRect(&r, 0);
+	return frame;
+}
+
+/**
  * Checks if the surface can take the controller focus,
  * so a controller can move to it and click it.
  * @return Is it focusable?

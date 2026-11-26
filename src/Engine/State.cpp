@@ -431,9 +431,10 @@ bool State::isControllerFocusable(InteractiveSurface *surface) const
  */
 void State::setControllerFocus(InteractiveSurface *surface)
 {
-	if (_controllerFocus)
+	InteractiveSurface *previous = getControllerFocus();
+	if (previous)
 	{
-		_controllerFocus->setControllerFocus(false);
+		previous->setControllerFocus(false);
 	}
 	_controllerFocus = surface;
 	_controllerFocus->setControllerFocus(_controllerFocusShown);
@@ -477,13 +478,34 @@ ControllerHelp State::getControllerHelp() const
 }
 
 /**
- * Gets the child element with the controller focus,
- * if it can still have it.
+ * Gets the elements the controller focus can move between:
+ * by default, the state's interactive child elements.
+ * @return The elements, in the order they were added.
+ */
+std::vector<InteractiveSurface*> State::getControllerFocusCandidates() const
+{
+	std::vector<InteractiveSurface*> candidates;
+	for (auto* surface : _surfaces)
+	{
+		InteractiveSurface *candidate = dynamic_cast<InteractiveSurface*>(surface);
+		if (candidate)
+		{
+			candidates.push_back(candidate);
+		}
+	}
+	return candidates;
+}
+
+/**
+ * Gets the element with the controller focus, if it's still
+ * one of the candidates and can still have it.
  * @return Pointer to the element, or 0 if none.
  */
 InteractiveSurface *State::getControllerFocus() const
 {
-	return isControllerFocusable(_controllerFocus) ? _controllerFocus : 0;
+	auto candidates = getControllerFocusCandidates();
+	bool candidate = std::find(candidates.begin(), candidates.end(), _controllerFocus) != candidates.end();
+	return candidate && isControllerFocusable(_controllerFocus) ? _controllerFocus : 0;
 }
 
 /**
@@ -504,9 +526,8 @@ void State::moveControllerFocus(int dx, int dy)
 	}
 	InteractiveSurface *next = 0;
 	int bestScore = INT_MAX;
-	for (auto* surface : _surfaces)
+	for (auto* candidate : getControllerFocusCandidates())
 	{
-		InteractiveSurface *candidate = dynamic_cast<InteractiveSurface*>(surface);
 		if (candidate == current || !isControllerFocusable(candidate))
 		{
 			continue;
@@ -548,9 +569,8 @@ void State::moveControllerFocus(int dx, int dy)
 void State::cycleControllerFocus(int step)
 {
 	std::vector<InteractiveSurface*> buttons;
-	for (auto* surface : _surfaces)
+	for (auto* candidate : getControllerFocusCandidates())
 	{
-		InteractiveSurface *candidate = dynamic_cast<InteractiveSurface*>(surface);
 		if (isControllerFocusable(candidate) && !candidate->isControllerFocusFirst())
 		{
 			buttons.push_back(candidate);
@@ -586,13 +606,14 @@ void State::cycleControllerFocus(int step)
 void State::showControllerFocus(bool show)
 {
 	_controllerFocusShown = show;
-	if (show && !getControllerFocus())
+	InteractiveSurface *focus = getControllerFocus();
+	if (show && !focus)
 	{
 		moveControllerFocus(0, 0);
 	}
-	else if (_controllerFocus)
+	else if (focus)
 	{
-		_controllerFocus->setControllerFocus(show);
+		focus->setControllerFocus(show);
 	}
 }
 

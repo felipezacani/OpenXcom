@@ -4711,12 +4711,51 @@ void GeoscapeState::btnFasterClick(Action *)
 }
 
 /**
+ * Checks if the controller moves a focus between buttons. The geoscape
+ * is played with the cursor, and the focus only moves along the bar,
+ * but the open dogfights are played with their buttons.
+ * @return True while a dogfight is open.
+ */
+bool GeoscapeState::usesControllerFocus() const
+{
+	return _dogfights.size() > _minimizedDogfights;
+}
+
+/**
+ * Gets the elements the controller focus can move between:
+ * the buttons of the open dogfights, or the geoscape's own.
+ * @return The elements.
+ */
+std::vector<InteractiveSurface*> GeoscapeState::getControllerFocusCandidates() const
+{
+	if (!usesControllerFocus())
+	{
+		return State::getControllerFocusCandidates();
+	}
+	std::vector<InteractiveSurface*> candidates;
+	for (auto* dfs : _dogfights)
+	{
+		if (!dfs->isMinimized())
+		{
+			auto buttons = dfs->getControllerFocusCandidates();
+			candidates.insert(candidates.end(), buttons.begin(), buttons.end());
+		}
+	}
+	return candidates;
+}
+
+/**
  * Gets the controller buttons and what they do on the geoscape:
  * the globe's, plus the bar, time speed and options.
+ * In dogfights, the usual buttons of a screen.
  * @return Pairs of button and action string IDs.
  */
 ControllerHelp GeoscapeState::getControllerHelp() const
 {
+	if (usesControllerFocus())
+	{
+		return State::getControllerHelp();
+	}
 	ControllerHelp help = Globe::getControllerHelp();
 	help.insert(help.end(), {
 		{ "STR_CONTROLLER_L1_R1", "STR_CONTROLLER_BAR_BUTTONS" },

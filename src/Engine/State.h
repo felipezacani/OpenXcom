@@ -117,6 +117,8 @@ public:
 	void resetAll();
 	/// Checks if the controller moves a focus between buttons on this state.
 	virtual bool usesControllerFocus() const;
+	/// Gets the elements the controller focus can move between.
+	virtual std::vector<InteractiveSurface*> getControllerFocusCandidates() const;
 	/// Gets the controller buttons and what they do on this state.
 	virtual ControllerHelp getControllerHelp() const;
 	/// Gets the child element with the controller focus.

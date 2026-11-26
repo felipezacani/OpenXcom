@@ -55,6 +55,8 @@ protected:
 	virtual bool isButtonHandled(Uint8 button = 0);
 	/// Set a mouse button's internal state.
 	void setButtonPressed(Uint8 button, bool pressed);
+	/// Creates a frame outlining an area, to show the controller focus over it.
+	Surface *createFocusFrame(int x, int y, int width, int height, Uint8 color) const;
 public:
 	/// Creates a new interactive surface with the specified size and position.
 	InteractiveSurface(int width, int height, int x = 0, int y = 0);

@@ -29,7 +29,7 @@ namespace OpenXcom
  * @param x X position in pixels.
  * @param y Y position in pixels.
  */
-ImageButton::ImageButton(int width, int height, int x, int y) : InteractiveSurface(width, height, x, y), _color(0), _group(0), _inverted(false)
+ImageButton::ImageButton(int width, int height, int x, int y) : InteractiveSurface(width, height, x, y), _color(0), _group(0), _inverted(false), _focusFrame(0)
 {
 }
 
@@ -38,7 +38,7 @@ ImageButton::ImageButton(int width, int height, int x, int y) : InteractiveSurfa
  */
 ImageButton::~ImageButton()
 {
-
+	delete _focusFrame;
 }
 
 /**
@@ -121,6 +121,43 @@ void ImageButton::toggle(bool press)
 	{
 		_inverted = !_inverted;
 		invert(_color + 3);
+	}
+}
+
+/**
+ * Checks if the image button can take the controller focus,
+ * which it can while it's shown.
+ * @return Is it focusable?
+ */
+bool ImageButton::isControllerFocusable() const
+{
+	return _visible && !_hidden;
+}
+
+/**
+ * Shows or hides the controller focus, as an outline over the button,
+ * since its image can't be drawn over.
+ * @param focus Does it have the controller focus?
+ */
+void ImageButton::setControllerFocus(bool focus)
+{
+	InteractiveSurface::setControllerFocus(focus);
+	delete _focusFrame;
+	_focusFrame = focus ? createFocusFrame(getX(), getY(), getWidth(), getHeight(), _color) : 0;
+}
+
+/**
+ * Blits the image button, and its controller focus over it.
+ * @param surface Pointer to surface to blit onto.
+ */
+void ImageButton::blit(SDL_Surface *surface)
+{
+	InteractiveSurface::blit(surface);
+	if (_focusFrame != 0)
+	{
+		_focusFrame->setX(getX());
+		_focusFrame->setY(getY());
+		_focusFrame->blit(surface);
 	}
 }
 

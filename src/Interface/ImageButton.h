@@ -35,6 +35,7 @@ protected:
 	Uint8 _color;
 	ImageButton **_group;
 	bool _inverted;
+	Surface *_focusFrame;
 public:
 	/// Creates a new image button with the specified size and position.
 	ImageButton(int width, int height, int x = 0, int y = 0);
@@ -52,6 +53,12 @@ public:
 	void mouseRelease(Action *action, State *state) override;
 	/// Invert a button explicitly either ON or OFF.
 	void toggle(bool invert);
+	/// Checks if the image button can take the controller focus.
+	bool isControllerFocusable() const override;
+	/// Shows or hides the controller focus on the image button.
+	void setControllerFocus(bool focus) override;
+	/// Blits the image button and its controller focus.
+	void blit(SDL_Surface *surface) override;
 };
 
 }
