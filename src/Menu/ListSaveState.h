@@ -37,6 +37,9 @@ private:
 	TextButton *_btnSaveGame;
 	std::string _selected;
 	int _previousSelectedRow, _selectedRow;
+
+	/// Gets a name for a new save, from the game's date and time.
+	std::string getSuggestedName() const;
 public:
 	/// Creates the Save Game state.
 	ListSaveState(OptionsOrigin origin);

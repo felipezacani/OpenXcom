@@ -17,6 +17,8 @@
  * along with OpenXcom.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "ListSaveState.h"
+#include <iomanip>
+#include <sstream>
 #include "../Engine/CrossPlatform.h"
 #include "../Engine/Game.h"
 #include "../Engine/Action.h"
@@ -26,6 +28,8 @@
 #include "../Interface/TextEdit.h"
 #include "../Interface/TextButton.h"
 #include "../Interface/ToggleTextButton.h"
+#include "../Savegame/GameTime.h"
+#include "../Savegame/SavedGame.h"
 #include "SaveGameState.h"
 
 namespace OpenXcom
@@ -121,7 +125,8 @@ void ListSaveState::lstSavesPress(Action *action)
 		_lstSaves->setCellText(_lstSaves->getSelectedRow(), 0, "");
 		if (_lstSaves->getSelectedRow() == 0)
 		{
-			_edtSave->setText("");
+			// A controller can't type, so it gets a name it can accept
+			_edtSave->setText(_game->isControllerFocusShown() ? getSuggestedName() : "");
 			_selected = "";
 		}
 		else
@@ -135,6 +140,19 @@ void ListSaveState::lstSavesPress(Action *action)
 		_lstSaves->setScrolling(false);
 		ListGamesState::disableSort();
 	}
+}
+
+/**
+ * Gets a name for a new save: the game's date and time.
+ * @return The name.
+ */
+std::string ListSaveState::getSuggestedName() const
+{
+	const GameTime *time = _game->getSavedGame()->getTime();
+	std::ostringstream ss;
+	ss << time->getDayString(_game->getLanguage()) << " " << tr(time->getMonthString()) << " " << time->getYear() << " ";
+	ss << std::setfill('0') << std::setw(2) << time->getHour() << ":" << std::setw(2) << time->getMinute();
+	return ss.str();
 }
 
 /**
