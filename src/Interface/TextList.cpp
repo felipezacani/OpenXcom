@@ -1097,6 +1097,20 @@ void TextList::blit(SDL_Surface *surface)
 void TextList::handle(Action *action, State *state)
 {
 	InteractiveSurface::handle(action, state);
+	// the controller's North and West buttons press the selected row's arrows
+	SDL_EventType type = (SDL_EventType)action->getDetails()->type;
+	if (_controllerFocus && hasArrows() && (type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || type == SDL_EVENT_GAMEPAD_BUTTON_UP))
+	{
+		bool down = action->getDetails()->gbutton.down;
+		if (action->getDetails()->gbutton.button == SDL_GAMEPAD_BUTTON_NORTH)
+		{
+			pressArrowWithController(_arrowLeft, down, action, state);
+		}
+		else if (action->getDetails()->gbutton.button == SDL_GAMEPAD_BUTTON_WEST)
+		{
+			pressArrowWithController(_arrowRight, down, action, state);
+		}
+	}
 	_up->handle(action, state);
 	_down->handle(action, state);
 	_scrollbar->handle(action, state);
@@ -1331,6 +1345,41 @@ void TextList::mouseOut(Action *action, State *state)
 }
 
 /**
+ * Presses or releases one of the selected row's arrows for the controller,
+ * sending the arrow the left button events a mouse would send over it.
+ * Holding it works like holding the mouse button.
+ * @param arrows The left or right arrows of the rows.
+ * @param down Is the button pressed or released?
+ * @param action Pointer to the controller action.
+ * @param state State that the action handlers belong to.
+ */
+void TextList::pressArrowWithController(std::vector<ArrowButton*> &arrows, bool down, Action *action, State *state)
+{
+	if (_selRow >= _rows.size() || _rows[_selRow] >= arrows.size())
+	{
+		return;
+	}
+	ArrowButton *arrow = arrows[_rows[_selRow]];
+	SDL_Event event = {};
+	event.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP;
+	event.button.button = SDL_BUTTON_LEFT;
+	event.button.down = down;
+	event.button.x = (arrow->getX() + arrow->getWidth() / 2) * action->getXScale() + action->getLeftBlackBand();
+	event.button.y = (arrow->getY() + arrow->getHeight() / 2) * action->getYScale() + action->getTopBlackBand();
+	Action click(&event, action->getXScale(), action->getYScale(), action->getTopBlackBand(), action->getLeftBlackBand());
+	arrow->handle(&click, state);
+}
+
+/**
+ * Checks if the rows have arrow buttons, like the ones changing amounts.
+ * @return True if they do.
+ */
+bool TextList::hasArrows() const
+{
+	return _arrowPos != -1;
+}
+
+/**
  * Checks if the list can take the controller focus,
  * which it can if it has rows to select.
  * @return Is it focusable?
@@ -1338,6 +1387,34 @@ void TextList::mouseOut(Action *action, State *state)
 bool TextList::isControllerFocusable() const
 {
 	return _selectable && _visible && !_hidden && !_rows.empty();
+}
+
+/**
+ * Checks if the list gets the controller focus first when a state opens,
+ * which it does, as picking from it is what the state is for.
+ * @return True.
+ */
+bool TextList::isControllerFocusFirst() const
+{
+	return true;
+}
+
+/**
+ * Selects the row the controller focus moves into: the last one on
+ * screen when coming from below, the first one otherwise.
+ * @param dx Horizontal direction the focus moves in.
+ * @param dy Vertical direction the focus moves in, 0 if it's the first focus.
+ */
+void TextList::enterControllerFocus(int, int dy)
+{
+	if (dy < 0)
+	{
+		_selRow = std::min(_scroll + _visibleRows, _rows.size()) - 1;
+	}
+	else
+	{
+		_selRow = _scroll;
+	}
 }
 
 /**

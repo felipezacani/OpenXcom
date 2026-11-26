@@ -67,6 +67,8 @@ private:
 	void updateVisible();
 	/// Selects a row and highlights it.
 	void selectRow(size_t row);
+	/// Presses or releases an arrow of the selected row for the controller.
+	void pressArrowWithController(std::vector<ArrowButton*> &arrows, bool down, Action *action, State *state);
 public:
 	/// Creates a text list with the specified size and position.
 	TextList(int width, int height, int x = 0, int y = 0);
@@ -78,6 +80,8 @@ public:
 	void setY(int y) override;
 	/// Gets the arrowsLeftEdge.
 	int getArrowsLeftEdge();
+	/// Checks if the rows have arrow buttons.
+	bool hasArrows() const;
 	/// Gets the arrowsRightEdge.
 	int getArrowsRightEdge();
 	/// Unpresses the surface.
@@ -199,6 +203,10 @@ public:
 	void mouseOut(Action *action, State *state) override;
 	/// Checks if the list can take the controller focus.
 	bool isControllerFocusable() const override;
+	/// Lists get the controller focus first.
+	bool isControllerFocusFirst() const override;
+	/// Selects the row the controller focus moves into.
+	void enterControllerFocus(int dx, int dy) override;
 	/// Shows or hides the controller focus on the selected row.
 	void setControllerFocus(bool focus) override;
 	/// Moves the controller focus through the rows.

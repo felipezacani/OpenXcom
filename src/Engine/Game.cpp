@@ -42,6 +42,7 @@
 #include "Unicode.h"
 #include "../Ufopaedia/UfopaediaStartState.h"
 #include "../Menu/NotesState.h"
+#include "../Menu/ControllerHelpState.h"
 #include "../Geoscape/GeoscapeState.h"
 #include "../Menu/TestState.h"
 #include "../fallthrough.h"
@@ -479,7 +480,8 @@ void Game::openGamepads()
 /**
  * Handles controllers being connected and disconnected, and turns
  * their buttons and left stick into moving the controller focus,
- * clicking (South button) and cancelling (East button).
+ * clicking (South button), cancelling (East button), jumping between
+ * buttons (shoulder buttons) and showing the controller help (left stick button).
  * While the cursor is in use, the first direction only shows the focus,
  * and the South button clicks at the cursor.
  * @param event Gamepad event.
@@ -510,6 +512,28 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 				case SDL_GAMEPAD_BUTTON_SOUTH:
 				case SDL_GAMEPAD_BUTTON_EAST:
 					break;
+				case SDL_GAMEPAD_BUTTON_LEFT_STICK:
+					// Shows or hides the controls of the current state
+					if (!down)
+						return;
+					if (dynamic_cast<ControllerHelpState*>(_states.back()))
+						popState();
+					else
+						pushState(new ControllerHelpState(_states.back()->getControllerHelp()));
+					return;
+				case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+				case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+					if (usesFocus)
+					{
+						// Jumps between the buttons, past any list
+						if (down)
+						{
+							_states.back()->cycleControllerFocus(event.gbutton.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER ? -1 : 1);
+							setControllerActive(true);
+						}
+						return;
+					}
+					FALLTHROUGH;
 				default:
 				{
 					// Other buttons are up to the state

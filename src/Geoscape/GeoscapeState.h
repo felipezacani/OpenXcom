@@ -88,6 +88,8 @@ public:
 	void think() override;
 	/// The geoscape is played with the cursor, the focus only moves along the bar.
 	bool usesControllerFocus() const override { return false; }
+	/// Gets the controller buttons and what they do on the geoscape.
+	ControllerHelp getControllerHelp() const override;
 	/// Displays the game time/date. (+Funds)
 	void timeDisplay();
 	/// Advances the game timer.

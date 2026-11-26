@@ -4711,6 +4711,22 @@ void GeoscapeState::btnFasterClick(Action *)
 }
 
 /**
+ * Gets the controller buttons and what they do on the geoscape:
+ * the globe's, plus the bar, time speed and options.
+ * @return Pairs of button and action string IDs.
+ */
+ControllerHelp GeoscapeState::getControllerHelp() const
+{
+	ControllerHelp help = Globe::getControllerHelp();
+	help.insert(help.end(), {
+		{ "STR_CONTROLLER_L1_R1", "STR_CONTROLLER_BAR_BUTTONS" },
+		{ "STR_CONTROLLER_SQUARE_TRIANGLE", "STR_CONTROLLER_TIME_SPEED" },
+		{ "STR_CONTROLLER_OPTIONS", "STR_CONTROLLER_OPTIONS_MENU" },
+	});
+	return help;
+}
+
+/**
  * Gets the buttons of the bar, from left to right.
  * @return The buttons.
  */

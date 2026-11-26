@@ -58,6 +58,8 @@ public:
 	void think() override;
 	/// The globe is played with the cursor, not a button focus.
 	bool usesControllerFocus() const override { return false; }
+	/// Gets the controller buttons and what they do on the globe.
+	ControllerHelp getControllerHelp() const override;
 	/// Handles actions.
 	void handle(Action *action) override;
 	/// Handler for clicking the globe.

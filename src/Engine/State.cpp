@@ -450,6 +450,33 @@ bool State::usesControllerFocus() const
 }
 
 /**
+ * Gets the controller buttons and what they do on this state,
+ * for the controller help. By default, moving between buttons and
+ * jumping to them, and the arrows of lists that have them.
+ * @return Pairs of button and action string IDs.
+ */
+ControllerHelp State::getControllerHelp() const
+{
+	ControllerHelp help = {
+		{ "STR_CONTROLLER_DPAD_LEFT_STICK", "STR_CONTROLLER_MOVE_FOCUS" },
+		{ "STR_CONTROLLER_L1_R1", "STR_CONTROLLER_BAR_BUTTONS" },
+		{ "STR_CONTROLLER_RIGHT_STICK", "STR_CONTROLLER_MOVE_CURSOR" },
+		{ "STR_CONTROLLER_CROSS", "STR_CONTROLLER_CLICK" },
+		{ "STR_CONTROLLER_CIRCLE", "STR_CONTROLLER_BACK" },
+	};
+	for (auto* surface : _surfaces)
+	{
+		TextList *list = dynamic_cast<TextList*>(surface);
+		if (list && list->hasArrows())
+		{
+			help.push_back({ "STR_CONTROLLER_SQUARE_TRIANGLE", "STR_CONTROLLER_ROW_ARROWS" });
+			break;
+		}
+	}
+	return help;
+}
+
+/**
  * Gets the child element with the controller focus,
  * if it can still have it.
  * @return Pointer to the element, or 0 if none.
@@ -463,7 +490,8 @@ InteractiveSurface *State::getControllerFocus() const
  * Moves the controller focus to the nearest focusable element in a direction,
  * preferring elements in line with the current one. Elements made of parts,
  * like lists, move through those first.
- * If nothing has the focus, the first focusable element gets it.
+ * If nothing has the focus, the first list gets it, or else the first
+ * focusable element.
  * @param dx Horizontal direction, -1 for left, 1 for right.
  * @param dy Vertical direction, -1 for up, 1 for down.
  */
@@ -485,8 +513,12 @@ void State::moveControllerFocus(int dx, int dy)
 		}
 		if (!current)
 		{
-			next = candidate;
-			break;
+			// The first focus goes to the first list, or else the first button
+			if (!next || (candidate->isControllerFocusFirst() && !next->isControllerFocusFirst()))
+			{
+				next = candidate;
+			}
+			continue;
 		}
 		// Distance between the centers, along and across the direction
 		int x = candidate->getX() + candidate->getWidth() / 2 - (current->getX() + current->getWidth() / 2);
@@ -502,8 +534,48 @@ void State::moveControllerFocus(int dx, int dy)
 	}
 	if (next)
 	{
+		next->enterControllerFocus(dx, dy);
 		setControllerFocus(next);
 	}
+}
+
+/**
+ * Moves the controller focus to the previous or next button, in reading
+ * order and wrapping around. Lists are skipped, so the buttons around
+ * them can be reached without going through their rows.
+ * @param step -1 for the previous button, 1 for the next.
+ */
+void State::cycleControllerFocus(int step)
+{
+	std::vector<InteractiveSurface*> buttons;
+	for (auto* surface : _surfaces)
+	{
+		InteractiveSurface *candidate = dynamic_cast<InteractiveSurface*>(surface);
+		if (isControllerFocusable(candidate) && !candidate->isControllerFocusFirst())
+		{
+			buttons.push_back(candidate);
+		}
+	}
+	if (buttons.empty())
+	{
+		return;
+	}
+	std::stable_sort(buttons.begin(), buttons.end(), [](InteractiveSurface *a, InteractiveSurface *b)
+	{
+		return a->getY() != b->getY() ? a->getY() < b->getY() : a->getX() < b->getX();
+	});
+	const int count = buttons.size();
+	auto current = std::find(buttons.begin(), buttons.end(), getControllerFocus());
+	int next;
+	if (current == buttons.end())
+	{
+		next = (step > 0) ? 0 : count - 1;
+	}
+	else
+	{
+		next = (current - buttons.begin() + step + count) % count;
+	}
+	setControllerFocus(buttons[next]);
 }
 
 /**

@@ -22,6 +22,7 @@
 #include "../Engine/InteractiveSurface.h"
 #include "../Engine/FastLineClip.h"
 #include "Cord.h"
+#include "../Engine/State.h"
 
 namespace OpenXcom
 {
@@ -149,6 +150,8 @@ public:
 	void zoomSmoothly(double factor);
 	/// Spins and zooms the globe with a controller.
 	void moveWithController();
+	/// Gets the controller buttons and what they do on the globe.
+	static ControllerHelp getControllerHelp();
 	/// Zooms the globe maximum.
 	void zoomMax();
 	/// Saves the zoom level for dogfights.

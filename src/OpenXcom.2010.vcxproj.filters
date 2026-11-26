@@ -696,6 +696,9 @@
     <ClCompile Include="Menu\ConfirmLoadState.cpp">
       <Filter>Menu</Filter>
     </ClCompile>
+    <ClCompile Include="Menu\ControllerHelpState.cpp">
+      <Filter>Menu</Filter>
+    </ClCompile>
     <ClCompile Include="Menu\ListGamesState.cpp">
       <Filter>Menu</Filter>
     </ClCompile>
@@ -1952,6 +1955,9 @@
       <Filter>Engine</Filter>
     </ClInclude>
     <ClInclude Include="Menu\ConfirmLoadState.h">
+      <Filter>Menu</Filter>
+    </ClInclude>
+    <ClInclude Include="Menu\ControllerHelpState.h">
       <Filter>Menu</Filter>
     </ClInclude>
     <ClInclude Include="Menu\ListGamesState.h">

@@ -71,6 +71,10 @@ public:
 	virtual bool isControllerFocusable() const;
 	/// Shows or hides the controller focus on this surface.
 	virtual void setControllerFocus(bool focus);
+	/// Checks if the surface gets the controller focus before plain ones when a state opens.
+	virtual bool isControllerFocusFirst() const;
+	/// Prepares the surface for the controller focus moving into it.
+	virtual void enterControllerFocus(int dx, int dy);
 	/// Moves the controller focus within the surface, if it has parts to move through.
 	virtual bool moveControllerFocusWithin(int dx, int dy);
 	/// Gets where the controller clicks the surface.

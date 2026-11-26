@@ -154,6 +154,15 @@ void SelectDestinationState::init()
 }
 
 /**
+ * Gets the controller buttons and what they do on the globe.
+ * @return Pairs of button and action string IDs.
+ */
+ControllerHelp SelectDestinationState::getControllerHelp() const
+{
+	return Globe::getControllerHelp();
+}
+
+/**
  * Runs the globe rotation timer.
  */
 void SelectDestinationState::think()

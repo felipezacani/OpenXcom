@@ -622,6 +622,22 @@ void Globe::moveWithController()
 }
 
 /**
+ * Gets the controller buttons and what they do on the globe,
+ * for the states showing it.
+ * @return Pairs of button and action string IDs.
+ */
+ControllerHelp Globe::getControllerHelp()
+{
+	return {
+		{ "STR_CONTROLLER_LEFT_STICK", "STR_CONTROLLER_SPIN_GLOBE" },
+		{ "STR_CONTROLLER_RIGHT_STICK", "STR_CONTROLLER_MOVE_CURSOR" },
+		{ "STR_CONTROLLER_L2_R2", "STR_CONTROLLER_ZOOM" },
+		{ "STR_CONTROLLER_CROSS", "STR_CONTROLLER_CLICK" },
+		{ "STR_CONTROLLER_CIRCLE", "STR_CONTROLLER_BACK" },
+	};
+}
+
+/**
  * Sets the rotation speed in both directions, as a fraction
  * of the normal speed, and starts or stops the timer.
  * @param lon Longitude speed, negative for leftwards.

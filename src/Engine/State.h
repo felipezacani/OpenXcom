@@ -19,6 +19,7 @@
  */
 #include <vector>
 #include <string>
+#include <utility>
 #include <SDL3/SDL.h>
 #include "LocalizedText.h"
 
@@ -35,6 +36,9 @@ class RuleInterface;
 class Sound;
 
 enum SoldierGender : char;
+
+/// Controller buttons and what they do, as pairs of string IDs.
+typedef std::vector<std::pair<std::string, std::string>> ControllerHelp;
 
 /**
  * A game state that receives user input and reacts accordingly.
@@ -113,10 +117,14 @@ public:
 	void resetAll();
 	/// Checks if the controller moves a focus between buttons on this state.
 	virtual bool usesControllerFocus() const;
+	/// Gets the controller buttons and what they do on this state.
+	virtual ControllerHelp getControllerHelp() const;
 	/// Gets the child element with the controller focus.
 	InteractiveSurface *getControllerFocus() const;
 	/// Moves the controller focus to the nearest element in a direction.
 	void moveControllerFocus(int dx, int dy);
+	/// Moves the controller focus to the previous or next button.
+	void cycleControllerFocus(int step);
 	/// Shows or hides the controller focus.
 	void showControllerFocus(bool show);
 	/// Get the localized text.

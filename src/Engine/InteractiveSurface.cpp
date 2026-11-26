@@ -240,6 +240,26 @@ void InteractiveSurface::setControllerFocus(bool focus)
 }
 
 /**
+ * Checks if the surface gets the controller focus before plain
+ * surfaces, like buttons, when a state opens.
+ * @return False for plain surfaces.
+ */
+bool InteractiveSurface::isControllerFocusFirst() const
+{
+	return false;
+}
+
+/**
+ * Prepares the surface for the controller focus moving into it, for
+ * surfaces made of parts like rows. Plain surfaces have nothing to prepare.
+ * @param dx Horizontal direction the focus moves in, 0 if it's the first focus.
+ * @param dy Vertical direction the focus moves in, 0 if it's the first focus.
+ */
+void InteractiveSurface::enterControllerFocus(int, int)
+{
+}
+
+/**
  * Moves the controller focus within the surface, for surfaces made of
  * parts like rows. Plain surfaces have nothing to move through.
  * @param dx Horizontal direction, -1 for left, 1 for right.
