@@ -22,9 +22,7 @@
 #include "Logger.h"
 #include "Unicode.h"
 #include "FileMap.h"
-#include "SDL2Helpers.h"
 #include "Adlib/adlplayer.h"
-#include "AdlibMusic.h"
 
 namespace OpenXcom
 {
@@ -32,7 +30,7 @@ namespace OpenXcom
 /**
  * Initializes a new music track.
  */
-Music::Music() : _music(0), _rwops(0)
+Music::Music() : _music(0)
 {
 }
 
@@ -43,8 +41,7 @@ Music::~Music()
 {
 #ifndef __NO_MUSIC
 	stop();
-	if (_music)	Mix_FreeMusic(_music);
-	if (_rwops) SDL_RWclose(_rwops);
+	if (_music)	MIX_DestroyAudio(_music);
 #endif
 }
 
@@ -64,15 +61,14 @@ void Music::load(const std::string &filename)
  * Loads a music file from a specified rwops.
  * @param filename Filename of the music file.
  */
-void Music::load(SDL_RWops *rwops)
+void Music::load(SDL_IOStream *rwops)
 {
 #ifndef __NO_MUSIC
-	_rwops = rwops;
-	_music = Mix_LoadMUS_RW(_rwops);
+	_music = Audio::load(rwops, false);
 
 	if (_music == 0)
 	{
-		throw Exception(Mix_GetError());
+		throw Exception(SDL_GetError());
 	}
 #endif
 }
@@ -89,9 +85,9 @@ void Music::play(int loop) const
 		if (_music != 0)
 		{
 			stop();
-			if (Mix_PlayMusic(_music, loop) == -1)
+			if (!Audio::playMusic(_music, loop))
 			{
-				Log(LOG_WARNING) << Mix_GetError();
+				Log(LOG_WARNING) << SDL_GetError();
 			}
 		}
 	}
@@ -107,8 +103,8 @@ void Music::stop()
 	if (!Options::mute)
 	{
 		func_mute();
-		Mix_HookMusic(NULL, NULL);
-		Mix_HaltMusic();
+		Audio::hookMusic(nullptr, nullptr, nullptr);
+		Audio::haltMusic();
 	}
 #endif
 }
@@ -121,9 +117,7 @@ void Music::pause()
 #ifndef __NO_MUSIC
 	if (!Options::mute)
 	{
-		Mix_PauseMusic();
-		if (Mix_GetMusicType(0) == MUS_NONE)
-			Mix_HookMusic(NULL, NULL);
+		Audio::pauseMusic();
 	}
 #endif
 }
@@ -136,9 +130,7 @@ void Music::resume()
 #ifndef __NO_MUSIC
 	if (!Options::mute)
 	{
-		Mix_ResumeMusic();
-		if (Mix_GetMusicType(0) == MUS_NONE)
-			Mix_HookMusic(AdlibMusic::player, NULL);
+		Audio::resumeMusic();
 	}
 #endif
 }
@@ -151,7 +143,7 @@ bool Music::isPlaying()
 #ifndef __NO_MUSIC
 	if (!Options::mute)
 	{
-		return Mix_Playing(-1) != 0;
+		return Audio::isChannelPlaying(-1);
 	}
 #endif
 	return false;

@@ -18,7 +18,7 @@
  */
 #include "VideoState.h"
 #include <algorithm>
-#include <SDL_mixer.h>
+#include "../Engine/Audio.h"
 #include "../Engine/Adlib/adlplayer.h"
 #include "../Engine/Logger.h"
 #include "../Engine/Game.h"
@@ -368,13 +368,13 @@ static struct AudioSequence
 				{
 					soundInFile *sf = (*sounds) + command;
 					int channel = trackPosition % 4; // use at most four channels to play sound effects
-					double ratio = (double)Options::soundVolume / MIX_MAX_VOLUME;
+					double ratio = (double)Options::soundVolume / Audio::MAX_VOLUME;
 					Log(LOG_DEBUG) << "playing: " << sf->catFile << ":" << sf->sound << " for index " << command;
 					s = mod->getSound(sf->catFile, sf->sound/*, false*/);
 					if (s)
 					{
 						s->play(channel);
-						Mix_Volume(channel, sf->volume * ratio);
+						Audio::setChannelVolume(channel, sf->volume * ratio);
 						break;
 					}
 					else Log(LOG_DEBUG) << "Couldn't play " << sf->catFile << ":" << sf->sound;
@@ -426,7 +426,7 @@ void VideoState::init()
 	int dy = (Options::baseYResolution - Screen::ORIGINAL_HEIGHT) / 2;
 
 	// We can only do a fade out in 8bpp, otherwise instantly end it
-	bool fade = (_game->getScreen()->getSurface()->format->BitsPerPixel == 8);
+	bool fade = (SDL_BITSPERPIXEL(_game->getScreen()->getSurface()->format) == 8);
 	const int FADE_DELAY = 45;
 	const int FADE_STEPS = 20;
 
@@ -485,23 +485,14 @@ void VideoState::init()
 	// fade out!
 	if (fade)
 	{
-		Mix_FadeOutChannel(-1, FADE_DELAY * FADE_STEPS);
-		// SDL_Mixer has trouble with native midi and volume on windows,
-		// which is the most likely use case, so f@%# it.
-		if (Mix_GetMusicType(0) != MUS_MID)
-		{
-			Mix_FadeOutMusic(FADE_DELAY * FADE_STEPS);
-			func_fade();
-		}
-		else
-		{
-			Mix_HaltMusic();
-		}
+		Audio::fadeOutChannel(-1, FADE_DELAY * FADE_STEPS);
+		Audio::fadeOutMusic(FADE_DELAY * FADE_STEPS);
+		func_fade();
 	}
 	else
 	{
-		Mix_HaltChannel(-1);
-		Mix_HaltMusic();
+		Audio::haltChannel(-1);
+		Audio::haltMusic();
 	}
 #endif
 
@@ -513,13 +504,13 @@ void VideoState::init()
 		for (int i = FADE_STEPS; i > 0; --i)
 		{
 			SDL_Event event;
-			if (SDL_PollEvent(&event) && event.type == SDL_KEYDOWN) break;
+			if (SDL_PollEvent(&event) && event.type == SDL_EVENT_KEY_DOWN) break;
 			for (int color = 0; color < 256; ++color)
 			{
 				pal2[color].r = (((int)pal[color].r) * i) / 20;
 				pal2[color].g = (((int)pal[color].g) * i) / 20;
 				pal2[color].b = (((int)pal[color].b) * i) / 20;
-				pal2[color].unused = pal[color].unused;
+				pal2[color].a = pal[color].a;
 			}
 			_game->getScreen()->setPalette(pal2, 0, 256, true);
 			_game->getScreen()->flip();

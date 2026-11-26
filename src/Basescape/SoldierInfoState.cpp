@@ -618,7 +618,7 @@ void SoldierInfoState::handle(Action* action)
 {
 	State::handle(action);
 
-	if (Options::oxceThumbButtons && action->getDetails()->type == SDL_MOUSEBUTTONDOWN)
+	if (Options::oxceThumbButtons && action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
 	{
 		if (action->getDetails()->button.button == MOUSE_BUTTON_X1)
 		{

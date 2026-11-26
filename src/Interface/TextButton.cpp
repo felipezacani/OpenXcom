@@ -17,8 +17,8 @@
  * along with OpenXcom.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include "TextButton.h"
-#include <SDL.h>
-#include <SDL_mixer.h>
+#include <SDL3/SDL.h>
+#include "../Engine/Audio.h"
 #include "Text.h"
 #include "../Engine/Sound.h"
 #include "../Engine/Action.h"
@@ -295,7 +295,7 @@ void TextButton::mousePress(Action *action, State *state)
 		if (soundPress != 0 && _group == 0 &&
 			action->getDetails()->button.button != MOUSE_WHEEL_UP && action->getDetails()->button.button != MOUSE_WHEEL_DOWN)
 		{
-			soundPress->play(Mix_GroupAvailable(0));
+			soundPress->play(Audio::getFreeUiChannel());
 		}
 
 		if (_comboBox)

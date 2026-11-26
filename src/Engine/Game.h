@@ -19,7 +19,7 @@
  */
 #include <list>
 #include <string>
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 namespace OpenXcom
 {
@@ -59,6 +59,8 @@ private:
 	bool _ctrl, _alt, _shift, _rmb, _mmb;
 	int _scrollStep;
 	static const double VOLUME_GRADIENT;
+	/// Passes an event to the screen, cursor, global shortcuts and the active state.
+	void handleEvent(SDL_Event *event);
 
 public:
 	/// Creates a new game and initializes SDL.

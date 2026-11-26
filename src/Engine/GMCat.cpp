@@ -21,7 +21,6 @@
 #include <vector>
 #include "Music.h"
 #include "Logger.h"
-#include "SDL2Helpers.h"
 
 namespace OpenXcom
 {
@@ -371,9 +370,11 @@ Music *GMCatFile::loadMIDI(unsigned int i)
 	struct gmstream stream;
 	memset(&stream, 0, sizeof(stream));
 	size_t size;
-	auto nameskip = SDL_ReadU8(cat_rwops) + 1;
-	SDL_RWseek(cat_rwops, RW_SEEK_SET, 0);
-	auto data = (unsigned char *)SDL_LoadFile_RW(cat_rwops, &size, SDL_TRUE);
+	Uint8 namesize = 0;
+	SDL_ReadU8(cat_rwops, &namesize);
+	auto nameskip = namesize + 1;
+	SDL_SeekIO(cat_rwops, 0, SDL_IO_SEEK_SET);
+	auto data = (unsigned char *)SDL_LoadFile_IO(cat_rwops, &size, true);
 	if (gmext_read_stream(&stream, size - nameskip, data + nameskip) == -1) {
 		Log(LOG_ERROR) << "GMCatFile::loadMIDI("<<fileName()<<", "<<i<<"): Error reading MIDI stream";
 		return music;
@@ -385,7 +386,7 @@ Music *GMCatFile::loadMIDI(unsigned int i)
 	if (gmext_write_midi(&stream, midi) == -1) {
 		Log(LOG_ERROR) << "GMCatFile::loadMIDI("<<fileName()<<", "<<i<<"): Error writing MIDI stream";
 	} else {
-		music->load(SDL_RWFromConstMem(midi.data(), midi.size()));
+		music->load(SDL_IOFromConstMem(midi.data(), midi.size()));
 	}
 	Log(LOG_VERBOSE) << "GMCatFile::loadMIDI("<<fileName()<<", "<<i<<"): loaded ok.";
 	SDL_free(data);

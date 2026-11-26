@@ -17,7 +17,7 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenXcom.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <string>
 #include "OpenGL.h"
 #include "Surface.h"
@@ -39,12 +39,16 @@ class Action;
 class Screen
 {
 private:
+	SDL_Window *_window;
+	SDL_Renderer *_renderer;
+	SDL_Texture *_texture;
+	SDL_GLContext _glContext;
 	SDL_Surface *_screen;
 	int _bpp;
 	int _baseWidth, _baseHeight;
 	double _scaleX, _scaleY;
 	int _topBlackBand, _bottomBlackBand, _leftBlackBand, _rightBlackBand, _cursorTopBlackBand, _cursorLeftBlackBand;
-	Uint32 _flags;
+	SDL_WindowFlags _flags;
 	SDL_Color deferredPalette[256];
 	int _numColors, _firstColor;
 	bool _pushPalette;
@@ -54,6 +58,12 @@ private:
 	Surface::UniqueSurfacePtr _surface;
 	/// Sets the _flags and _bpp variables based on game options; needed in more than one place now
 	void makeVideoFlags();
+	/// Opens or updates the game window.
+	bool openWindow(int width, int height);
+	/// Closes the game window.
+	void closeWindow();
+	/// Creates the window-sized buffer and its texture.
+	bool createScreenBuffer();
 public:
 	static const int ORIGINAL_WIDTH;
 	static const int ORIGINAL_HEIGHT;
@@ -68,6 +78,8 @@ public:
 	int getDY() const;
 	/// Gets the internal buffer.
 	SDL_Surface *getSurface();
+	/// Gets the game window.
+	SDL_Window *getWindow() const;
 	/// Handles keyboard events.
 	void handle(Action *action);
 	/// Renders the screen onto the game window.

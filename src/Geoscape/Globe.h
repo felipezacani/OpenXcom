@@ -73,7 +73,7 @@ private:
 	std::vector<double> _zoomRadius;
 
 	bool _isMouseScrolling, _isMouseScrolled;
-	int _xBeforeMouseScrolling, _yBeforeMouseScrolling;
+	float _xBeforeMouseScrolling, _yBeforeMouseScrolling;
 	double _lonBeforeMouseScrolling, _latBeforeMouseScrolling;
 	Uint32 _mouseScrollingStartTime;
 	int _totalMouseMoveX, _totalMouseMoveY;

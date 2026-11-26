@@ -22,7 +22,7 @@
 namespace OpenXcom
 {
 
-const SDLKey InteractiveSurface::SDLK_ANY = (SDLKey)-1; // using an unused keycode to represent an "any key"
+const SDL_Keycode InteractiveSurface::SDLK_ANY = (SDL_Keycode)-1; // using an unused keycode to represent an "any key"
 
 /**
  * Sets up a blank interactive surface with the specified size and position.
@@ -64,7 +64,7 @@ bool InteractiveSurface::isButtonPressed(Uint8 button) const
 	}
 	else
 	{
-		return (_buttonsPressed & SDL_BUTTON(button)) != 0;
+		return (_buttonsPressed & SDL_BUTTON_MASK(button)) != 0;
 	}
 }
 
@@ -72,11 +72,11 @@ void InteractiveSurface::setButtonPressed(Uint8 button, bool pressed)
 {
 	if (pressed)
 	{
-		_buttonsPressed |= SDL_BUTTON(button);
+		_buttonsPressed |= SDL_BUTTON_MASK(button);
 	}
 	else
 	{
-		_buttonsPressed &= (~SDL_BUTTON(button));
+		_buttonsPressed &= (~SDL_BUTTON_MASK(button));
 	}
 }
 
@@ -110,11 +110,11 @@ void InteractiveSurface::handle(Action *action, State *state)
 
 	action->setSender(this);
 
-	if (action->getDetails()->type == SDL_MOUSEBUTTONUP || action->getDetails()->type == SDL_MOUSEBUTTONDOWN)
+	if (action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_UP || action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
 	{
 		action->setMouseAction(action->getDetails()->button.x, action->getDetails()->button.y, getX(), getY());
 	}
-	else if (action->getDetails()->type == SDL_MOUSEMOTION)
+	else if (action->getDetails()->type == SDL_EVENT_MOUSE_MOTION)
 	{
 		action->setMouseAction(action->getDetails()->motion.x, action->getDetails()->motion.y, getX(), getY());
 	}
@@ -129,9 +129,9 @@ void InteractiveSurface::handle(Action *action, State *state)
 				_isHovered = true;
 				mouseIn(action, state);
 			}
-			if (_listButton && action->getDetails()->type == SDL_MOUSEMOTION)
+			if (_listButton && action->getDetails()->type == SDL_EVENT_MOUSE_MOTION)
 			{
-				_buttonsPressed = SDL_GetMouseState(0, 0);
+				_buttonsPressed = SDL_GetMouseState(0, 0) & (SDL_BUTTON_LMASK | SDL_BUTTON_MMASK | SDL_BUTTON_RMASK);
 				for (Uint8 i = 1; i <= NUM_BUTTONS; ++i)
 				{
 					if (isButtonPressed(i))
@@ -149,7 +149,7 @@ void InteractiveSurface::handle(Action *action, State *state)
 			{
 				_isHovered = false;
 				mouseOut(action, state);
-				if (_listButton && action->getDetails()->type == SDL_MOUSEMOTION)
+				if (_listButton && action->getDetails()->type == SDL_EVENT_MOUSE_MOTION)
 				{
 					for (Uint8 i = 1; i <= NUM_BUTTONS; ++i)
 					{
@@ -165,7 +165,7 @@ void InteractiveSurface::handle(Action *action, State *state)
 		}
 	}
 
-	if (action->getDetails()->type == SDL_MOUSEBUTTONDOWN)
+	if (action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
 	{
 		if (_isHovered && !isButtonPressed(action->getDetails()->button.button))
 		{
@@ -173,7 +173,7 @@ void InteractiveSurface::handle(Action *action, State *state)
 			mousePress(action, state);
 		}
 	}
-	else if (action->getDetails()->type == SDL_MOUSEBUTTONUP)
+	else if (action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_UP)
 	{
 		if (isButtonPressed(action->getDetails()->button.button))
 		{
@@ -188,11 +188,11 @@ void InteractiveSurface::handle(Action *action, State *state)
 
 	if (_isFocused)
 	{
-		if (action->getDetails()->type == SDL_KEYDOWN)
+		if (action->getDetails()->type == SDL_EVENT_KEY_DOWN)
 		{
 			keyboardPress(action, state);
 		}
-		else if (action->getDetails()->type == SDL_KEYUP)
+		else if (action->getDetails()->type == SDL_EVENT_KEY_UP)
 		{
 			keyboardRelease(action, state);
 		}
@@ -230,7 +230,7 @@ void InteractiveSurface::unpress(State *state)
 	{
 		_buttonsPressed = 0;
 		SDL_Event ev;
-		ev.type = SDL_MOUSEBUTTONUP;
+		ev.type = SDL_EVENT_MOUSE_BUTTON_UP;
 		ev.button.button = SDL_BUTTON_LEFT;
 		Action a = Action(&ev, 0.0, 0.0, 0, 0);
 		mouseRelease(&a, state);
@@ -361,14 +361,14 @@ void InteractiveSurface::mouseOut(Action *action, State *state)
 void InteractiveSurface::keyboardPress(Action *action, State *state)
 {
 	auto allHandler = _keyPress.find(SDLK_ANY);
-	auto oneHandler = _keyPress.find(action->getDetails()->key.keysym.sym);
+	auto oneHandler = _keyPress.find(action->getDetails()->key.key);
 	if (allHandler != _keyPress.end())
 	{
 		ActionHandler handler = allHandler->second;
 		(state->*handler)(action);
 	}
 	// Check if Ctrl, Alt and Shift aren't pressed
-	bool mod = ((action->getDetails()->key.keysym.mod & (KMOD_CTRL|KMOD_ALT|KMOD_SHIFT)) != 0);
+	bool mod = ((action->getDetails()->key.mod & (SDL_KMOD_CTRL|SDL_KMOD_ALT|SDL_KMOD_SHIFT)) != 0);
 	if (oneHandler != _keyPress.end() && !mod)
 	{
 		ActionHandler handler = oneHandler->second;
@@ -386,14 +386,14 @@ void InteractiveSurface::keyboardPress(Action *action, State *state)
 void InteractiveSurface::keyboardRelease(Action *action, State *state)
 {
 	auto allHandler = _keyRelease.find(SDLK_ANY);
-	auto oneHandler = _keyRelease.find(action->getDetails()->key.keysym.sym);
+	auto oneHandler = _keyRelease.find(action->getDetails()->key.key);
 	if (allHandler != _keyRelease.end())
 	{
 		ActionHandler handler = allHandler->second;
 		(state->*handler)(action);
 	}
 	// Check if Ctrl, Alt and Shift aren't pressed
-	bool mod = ((action->getDetails()->key.keysym.mod & (KMOD_CTRL|KMOD_ALT|KMOD_SHIFT)) != 0);
+	bool mod = ((action->getDetails()->key.mod & (SDL_KMOD_CTRL|SDL_KMOD_ALT|SDL_KMOD_SHIFT)) != 0);
 	if (oneHandler != _keyRelease.end() && !mod)
 	{
 		ActionHandler handler = oneHandler->second;
@@ -484,7 +484,7 @@ void InteractiveSurface::onMouseOut(ActionHandler handler)
  * @param handler Action handler.
  * @param key Keyboard button to check for (note: ignores key modifiers). Set to SDLK_ANY for any key.
  */
-void InteractiveSurface::onKeyboardPress(ActionHandler handler, SDLKey key)
+void InteractiveSurface::onKeyboardPress(ActionHandler handler, SDL_Keycode key)
 {
 	if (key == SDLK_UNKNOWN)
 	{
@@ -506,7 +506,7 @@ void InteractiveSurface::onKeyboardPress(ActionHandler handler, SDLKey key)
  * @param handler Action handler.
  * @param key Keyboard button to check for (note: ignores key modifiers). Set to SDLK_ANY for any key.
  */
-void InteractiveSurface::onKeyboardRelease(ActionHandler handler, SDLKey key)
+void InteractiveSurface::onKeyboardRelease(ActionHandler handler, SDL_Keycode key)
 {
 	if (key == SDLK_UNKNOWN)
 	{

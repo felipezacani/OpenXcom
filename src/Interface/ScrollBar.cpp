@@ -154,7 +154,7 @@ void ScrollBar::setPalette(const SDL_Color *colors, int firstcolor, int ncolors)
 void ScrollBar::handle(Action *action, State *state)
 {
 	InteractiveSurface::handle(action, state);
-	if (_pressed && (action->getDetails()->type == SDL_MOUSEMOTION || action->getDetails()->type == SDL_MOUSEBUTTONDOWN))
+	if (_pressed && (action->getDetails()->type == SDL_EVENT_MOUSE_MOTION || action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_DOWN))
 	{
 		int cursorY = action->getAbsoluteYMouse() - getY();
 		int y = Clamp(cursorY + _offset, 0, getHeight() - _thumbRect.h + 1);

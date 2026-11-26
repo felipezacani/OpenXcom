@@ -35,8 +35,8 @@
 #include "../Interface/Text.h"
 #include "MainMenuState.h"
 #include "CutsceneState.h"
-#include <SDL_mixer.h>
-#include <SDL_thread.h>
+#include "../Engine/Audio.h"
+#include <SDL3/SDL_thread.h>
 
 namespace OpenXcom
 {
@@ -112,13 +112,13 @@ StartState::StartState() : _anim(0)
 }
 
 /**
- * Kill the thread in case the game is quit early.
+ * Wait for the loading thread in case the game is quit early.
  */
 StartState::~StartState()
 {
 	if (_thread != 0)
 	{
-		SDL_KillThread(_thread);
+		SDL_WaitThread(_thread, NULL);
 	}
 	delete _font;
 	delete _timer;
@@ -137,12 +137,12 @@ void StartState::init()
 	Music::stop();
 	if (!Options::mute && Options::reload)
 	{
-		Mix_CloseAudio();
+		Audio::quit();
 		_game->initAudio();
 	}
 
 	// Load the game data in a separate thread
-	_thread = SDL_CreateThread(load, (void*)_game);
+	_thread = SDL_CreateThread(load, "load", (void*)_game);
 	if (_thread == 0)
 	{
 		// If we can't create the thread, just load it as usual
@@ -161,7 +161,7 @@ void StartState::think()
 	switch (loading)
 	{
 	case LOADING_FAILED:
-		CrossPlatform::flashWindow();
+		CrossPlatform::flashWindow(_game->getScreen()->getWindow());
 		addLine("");
 		addLine("ERROR: " + error);
 		addLine("");
@@ -172,7 +172,7 @@ void StartState::think()
 		loading = LOADING_DONE;
 		break;
 	case LOADING_SUCCESSFUL:
-		CrossPlatform::flashWindow();
+		CrossPlatform::flashWindow(_game->getScreen()->getWindow());
 		Log(LOG_INFO) << "OpenXcom started successfully!";
 		_game->setState(new GoToMainMenuState(true));
 		if (_oldMaster != Options::getActiveMaster() && Options::playIntro)
@@ -201,7 +201,7 @@ void StartState::handle(Action *action)
 	State::handle(action);
 	if (loading == LOADING_DONE)
 	{
-		if (action->getDetails()->type == SDL_KEYDOWN)
+		if (action->getDetails()->type == SDL_EVENT_KEY_DOWN)
 		{
 			_game->quit();
 		}

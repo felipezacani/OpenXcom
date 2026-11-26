@@ -13,9 +13,10 @@
 
 #ifdef __APPLE__
 #define GL_SILENCE_DEPRECATION
+#define GL_GLEXT_PROTOTYPES // the OpenGL framework exports the GL 2.0 functions directly
 #endif
 
-#include <SDL_opengl.h>
+#include <SDL3/SDL_opengl.h>
 #include <string>
 
 #include "Surface.h"

@@ -17,7 +17,7 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenXcom.  If not, see <http://www.gnu.org/licenses/>.
  */
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <string>
 #include <vector>
 #include <memory>
@@ -164,7 +164,7 @@ public:
 	 */
 	SDL_Color *getPalette() const
 	{
-		return _surface->format->palette->colors;
+		return SDL_GetSurfacePalette(_surface.get())->colors;
 	}
 	/// Sets the X position of the surface.
 	virtual void setX(int x);
@@ -247,7 +247,7 @@ public:
 	 */
 	const Uint8 *getRaw(int x, int y) const
 	{
-		return (Uint8 *)_surface->pixels + (y * _surface->pitch + x * _surface->format->BytesPerPixel);
+		return (Uint8 *)_surface->pixels + (y * _surface->pitch + x * SDL_BYTESPERPIXEL(_surface->format));
 	}
 	/**
 	 * Returns the pointer to a specified pixel in the surface.
@@ -257,7 +257,7 @@ public:
 	 */
 	Uint8 *getRaw(int x, int y)
 	{
-		return (Uint8 *)_surface->pixels + (y * _surface->pitch + x * _surface->format->BytesPerPixel);
+		return (Uint8 *)_surface->pixels + (y * _surface->pitch + x * SDL_BYTESPERPIXEL(_surface->format));
 	}
 	/**
 	 * Returns the internal SDL_Surface for SDL calls.

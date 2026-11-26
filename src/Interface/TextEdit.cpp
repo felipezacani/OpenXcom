@@ -57,7 +57,7 @@ TextEdit::~TextEdit()
 	delete _caret;
 	delete _timer;
 	// In case it was left focused
-	SDL_EnableKeyRepeat(0, SDL_DEFAULT_REPEAT_INTERVAL);
+	SDL_StopTextInput(SDL_GetKeyboardFocus());
 	_state->setModal(0);
 }
 
@@ -69,7 +69,23 @@ TextEdit::~TextEdit()
 void TextEdit::handle(Action *action, State *state)
 {
 	InteractiveSurface::handle(action, state);
-	if (_isFocused && _modal && action->getDetails()->type == SDL_MOUSEBUTTONDOWN &&
+	if (_isFocused && Options::keyboardMode == KEYBOARD_ON && action->getDetails()->type == SDL_EVENT_TEXT_INPUT)
+	{
+		for (UCode c : Unicode::convUtf8ToUtf32(action->getDetails()->text.text))
+		{
+			if (isValidChar(c) && !exceedsMaxWidth(c))
+			{
+				_value.insert(_caretPos, 1, c);
+				_caretPos++;
+			}
+		}
+		_redraw = true;
+		if (_change)
+		{
+			(state->*_change)(action);
+		}
+	}
+	if (_isFocused && _modal && action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
 		(action->getAbsoluteXMouse() < getX() || action->getAbsoluteXMouse() >= getX() + getWidth() ||
 		 action->getAbsoluteYMouse() < getY() || action->getAbsoluteYMouse() >= getY() + getHeight()))
 	{
@@ -92,7 +108,7 @@ void TextEdit::setFocus(bool focus, bool modal)
 		InteractiveSurface::setFocus(focus);
 		if (_isFocused)
 		{
-			SDL_EnableKeyRepeat(SDL_DEFAULT_REPEAT_DELAY, SDL_DEFAULT_REPEAT_INTERVAL);
+			SDL_StartTextInput(SDL_GetKeyboardFocus());
 			_caretPos = _value.length();
 			_blink = true;
 			_timer->start();
@@ -103,7 +119,7 @@ void TextEdit::setFocus(bool focus, bool modal)
 		{
 			_blink = false;
 			_timer->stop();
-			SDL_EnableKeyRepeat(0, SDL_DEFAULT_REPEAT_INTERVAL);
+			SDL_StopTextInput(SDL_GetKeyboardFocus());
 			if (_modal)
 				_state->setModal(0);
 		}
@@ -474,7 +490,7 @@ void TextEdit::keyboardPress(Action *action, State *state)
 	bool enterPressed = false;
 	if (Options::keyboardMode == KEYBOARD_OFF)
 	{
-		switch (action->getDetails()->key.keysym.sym)
+		switch (action->getDetails()->key.key)
 		{
 		case SDLK_UP:
 			_char++;
@@ -508,7 +524,7 @@ void TextEdit::keyboardPress(Action *action, State *state)
 	}
 	else if (Options::keyboardMode == KEYBOARD_ON)
 	{
-		switch (action->getDetails()->key.keysym.sym)
+		switch (action->getDetails()->key.key)
 		{
 		case SDLK_LEFT:
 			if (_caretPos > 0)
@@ -557,12 +573,6 @@ void TextEdit::keyboardPress(Action *action, State *state)
 			}
 			break;
 		default:
-			UCode c = action->getDetails()->key.keysym.unicode;
-			if (isValidChar(c) && !exceedsMaxWidth(c))
-			{
-				_value.insert(_caretPos, 1, c);
-				_caretPos++;
-			}
 			break;
 		}
 	}

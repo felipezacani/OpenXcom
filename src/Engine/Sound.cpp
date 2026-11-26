@@ -28,12 +28,12 @@ namespace OpenXcom
 /**
  * Deletes the loaded sound content.
  */
-void Sound::UniqueSoundDeleter::operator ()(Mix_Chunk* sound)
+void Sound::UniqueSoundDeleter::operator ()(MIX_Audio* sound)
 {
-	Mix_FreeChunk(sound);
+	MIX_DestroyAudio(sound);
 }
 
-Sound::UniqueSoundPtr Sound::NewSound(Mix_Chunk* sound)
+Sound::UniqueSoundPtr Sound::NewSound(MIX_Audio* sound)
 {
 	return Sound::UniqueSoundPtr(sound);
 }
@@ -44,10 +44,10 @@ Sound::UniqueSoundPtr Sound::NewSound(Mix_Chunk* sound)
  */
 void Sound::load(const std::string &filename) {
 	auto rw = FileMap::getRWops(filename);
-	auto s = NewSound(Mix_LoadWAV_RW(rw, SDL_TRUE));
+	auto s = NewSound(Audio::load(rw, true));
 	if (!s)
 	{
-		Log(LOG_ERROR) << "Sound::load(" << filename << "): mix error=" << Mix_GetError();
+		Log(LOG_ERROR) << "Sound::load(" << filename << "): mix error=" << SDL_GetError();
 	}
 
 	//always overwrite
@@ -56,13 +56,13 @@ void Sound::load(const std::string &filename) {
 
 /**
  * Loads a sound file from a specified rwops.
- * @param rw SDL_RWops of the sound data.
+ * @param rw SDL_IOStream of the sound data.
  */
-void Sound::load(SDL_RWops *rw) {
-	auto s = NewSound(Mix_LoadWAV_RW(rw, SDL_TRUE));
+void Sound::load(SDL_IOStream *rw) {
+	auto s = NewSound(Audio::load(rw, true));
 	if (!s)
 	{
-		Log(LOG_ERROR) << "Sound::load(data): mix error=" << Mix_GetError();
+		Log(LOG_ERROR) << "Sound::load(data): mix error=" << SDL_GetError();
 	}
 
 	//always overwrite
@@ -77,17 +77,14 @@ void Sound::play(int channel, int angle, int distance) const
  {
 	if (!Options::mute && _sound)
  	{
-		int chan = Mix_PlayChannel(channel, _sound.get(), 0);
+		int chan = Audio::playChannel(channel, _sound.get(), 0);
 		if (chan == -1)
 		{
-			Log(LOG_WARNING) << Mix_GetError();
+			Log(LOG_WARNING) << SDL_GetError();
 		}
 		else if (Options::StereoSound)
 		{
-			if (!Mix_SetPosition(chan, angle, distance))
-			{
-				Log(LOG_WARNING) << Mix_GetError();
-			}
+			Audio::setChannelPosition(chan, angle, distance);
 		}
 	}
 }
@@ -99,7 +96,7 @@ void Sound::stop()
 {
 	if (!Options::mute)
 	{
-		Mix_HaltChannel(-1);
+		Audio::haltChannel(-1);
 	}
 }
 
@@ -108,12 +105,12 @@ void Sound::stop()
  */
 void Sound::loop()
 {
-	if (!Options::mute && _sound && Mix_Playing(3) == 0)
+	if (!Options::mute && _sound && !Audio::isChannelPlaying(3))
 	{
-		int chan = Mix_PlayChannel(3, _sound.get(), -1);
+		int chan = Audio::playChannel(3, _sound.get(), -1);
 		if (chan == -1)
 		{
-			Log(LOG_WARNING) << Mix_GetError();
+			Log(LOG_WARNING) << SDL_GetError();
 		}
 	}
 }
@@ -125,7 +122,7 @@ void Sound::stopLoop()
 {
 	if (!Options::mute)
 	{
-		Mix_HaltChannel(3);
+		Audio::haltChannel(3);
 	}
 }
 

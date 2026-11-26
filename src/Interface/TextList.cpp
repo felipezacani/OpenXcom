@@ -1124,15 +1124,15 @@ void TextList::handle(Action *action, State *state)
 		}
 	}
 	// scrolling by keyboard
-	if (action->getDetails()->type == SDL_KEYDOWN &&
+	if (action->getDetails()->type == SDL_EVENT_KEY_DOWN &&
 		_rows.size() > _visibleRows &&
 		(state->hasOnlyOneScrollableTextList() || isMouseCursorOverMe(state)))
 	{
-		if (action->getDetails()->key.keysym.sym == SDLK_PAGEDOWN)
+		if (action->getDetails()->key.key == SDLK_PAGEDOWN)
 		{
 			scrollDown(false, false, _visibleRows);
 		}
-		else if (action->getDetails()->key.keysym.sym == SDLK_PAGEUP)
+		else if (action->getDetails()->key.key == SDLK_PAGEUP)
 		{
 			scrollUp(false, false, _visibleRows);
 		}

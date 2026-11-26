@@ -95,7 +95,7 @@ static int zoomSurface2X_64bit(SDL_Surface *src, SDL_Surface *dst)
 		{
 			dataSrc = *((Uint64*) pixelSrc);
 			// boo
-			(void)SDL_SwapLE64(dataSrc);
+			(void)SDL_Swap64LE(dataSrc);
  */
 /* expanded form of data shift:
 			dataDst = (dataSrc & 0xFF) | ((dataSrc & 0xFF) << 8) |
@@ -172,9 +172,9 @@ static int zoomSurface2X_32bit(SDL_Surface *src, SDL_Surface *dst)
 			dataSrc = *((Uint32*) pixelSrc);
 
 			// boo
-			dataSrc = SDL_SwapLE32(dataSrc);
+			dataSrc = SDL_Swap32LE(dataSrc);
 
-			dataDst = SDL_SwapLE32( (dataSrc & 0xFF) | ((dataSrc & 0xFFFF) << 8) |
+			dataDst = SDL_Swap32LE( (dataSrc & 0xFF) | ((dataSrc & 0xFFFF) << 8) |
 				((dataSrc & 0xFF00) << 16)  );
 
 			*pixelDst = dataDst;
@@ -184,7 +184,7 @@ static int zoomSurface2X_32bit(SDL_Surface *src, SDL_Surface *dst)
 
 			dataSrc >>= 16;
 
-			dataDst = SDL_SwapLE32( (dataSrc & 0xFF) | ((dataSrc & 0xFFFF) << 8) |
+			dataDst = SDL_Swap32LE( (dataSrc & 0xFF) | ((dataSrc & 0xFFFF) << 8) |
 				((dataSrc & 0xFF00) << 16)  );
 
 			*pixelDst = dataDst;
@@ -233,7 +233,7 @@ static int zoomSurface4X_64bit(SDL_Surface *src, SDL_Surface *dst)
 		{
 			dataSrc = *((Uint64*) pixelSrc);
 			// boo
-			(void)SDL_SwapLE64(dataSrc);
+			(void)SDL_Swap64LE(dataSrc);
  */
 			/* expanded form of data shift:
 			dataDst = (dataSrc & 0xFF) | ((dataSrc & 0xFF) << 8) |
@@ -303,11 +303,11 @@ static int zoomSurface4X_32bit(SDL_Surface *src, SDL_Surface *dst)
 		{
 			dataSrc = *((Uint32*) pixelSrc);
 			// boo
-			dataSrc = SDL_SwapLE32(dataSrc);
+			dataSrc = SDL_Swap32LE(dataSrc);
 
 			for (int i = 0; i < 4; ++i)
 			{
-				dataDst = SDL_SwapLE32( (dataSrc & 0xFF) | ((dataSrc & 0xFF) << 8) |
+				dataDst = SDL_Swap32LE( (dataSrc & 0xFF) | ((dataSrc & 0xFF) << 8) |
 					((dataSrc & 0xFF) << 16) | ((dataSrc & 0xFF ) << 24) );
 
 				*pixelDst = dataDst;
@@ -390,11 +390,11 @@ static int zoomSurface2X_XAxis_32bit(SDL_Surface *src, SDL_Surface *dst)
 		{
 			dataSrc = *((Uint32*) pixelSrc);
 			// boo
-			dataSrc = SDL_SwapLE32(dataSrc);
+			dataSrc = SDL_Swap32LE(dataSrc);
 
 			for (int i = 0; i < 2; ++i)
 			{
-				dataDst = SDL_SwapLE32( (dataSrc & 0xFF) | ((dataSrc & 0xFFFF) << 8) |
+				dataDst = SDL_Swap32LE( (dataSrc & 0xFF) | ((dataSrc & 0xFFFF) << 8) |
 					((dataSrc & 0xFF00) << 16) );
 
 				int j = 0;
@@ -478,11 +478,11 @@ static int zoomSurface4X_XAxis_32bit(SDL_Surface *src, SDL_Surface *dst)
 		{
 			dataSrc = *((Uint32*) pixelSrc);
 			// boo
-			dataSrc = SDL_SwapLE32(dataSrc);
+			dataSrc = SDL_Swap32LE(dataSrc);
 
 			for (int i = 0; i < 4; ++i)
 			{
-				dataDst = SDL_SwapLE32( (dataSrc & 0xFF) | ((dataSrc & 0xFF) << 8) |
+				dataDst = SDL_Swap32LE( (dataSrc & 0xFF) | ((dataSrc & 0xFF) << 8) |
 					((dataSrc & 0xFF) << 16) | ((dataSrc & 0xFF ) << 24) );
 
 				int j = 0;
@@ -677,7 +677,7 @@ void Zoom::flipWithZoom(SDL_Surface *src, SDL_Surface *dst, int topBlackBand, in
 			SDL_BlitSurface(src, 0, glOut->surface.get(), 0); // TODO; this is less than ideal...
 
 			glOut->refresh(glOut->linear, glOut->iwidth, glOut->iheight, dst->w, dst->h, topBlackBand, bottomBlackBand, leftBlackBand, rightBlackBand);
-			SDL_GL_SwapBuffers();
+			SDL_GL_SwapWindow(SDL_GL_GetCurrentWindow());
 		}
 #endif
 	}
@@ -692,15 +692,15 @@ void Zoom::flipWithZoom(SDL_Surface *src, SDL_Surface *dst, int topBlackBand, in
 	}
 	else
 	{
-		SDL_Surface *tmp = SDL_CreateRGBSurface(dst->flags, dstWidth, dstHeight, dst->format->BitsPerPixel, 0, 0, 0, 0);
+		SDL_Surface *tmp = SDL_CreateSurface(dstWidth, dstHeight, dst->format);
 		_zoomSurfaceY(src, tmp, 0, 0);
-		if (src->format->palette != NULL)
+		if (SDL_GetSurfacePalette(src) != NULL)
 		{
-			SDL_SetPalette(tmp, SDL_LOGPAL|SDL_PHYSPAL, src->format->palette->colors, 0, src->format->palette->ncolors);
+			SDL_SetSurfacePalette(tmp, SDL_GetSurfacePalette(src));
 		}
 		SDL_Rect dstrect = {(Sint16)leftBlackBand, (Sint16)topBlackBand, (Uint16)tmp->w, (Uint16)tmp->h};
 		SDL_BlitSurface(tmp, NULL, dst, &dstrect);
-		SDL_FreeSurface(tmp);
+		SDL_DestroySurface(tmp);
 	}
 }
 
@@ -781,9 +781,9 @@ int Zoom::_zoomSurfaceY(SDL_Surface * src, SDL_Surface * dst, int flipx, int fli
 		// check the resolution to see which of scale2x, scale3x, etc. we need
 		for (size_t factor = 2; factor <= 4; factor++)
 		{
-			if (dst->w == src->w * (int)factor && dst->h == src->h * (int)factor && !scale_precondition(factor, src->format->BytesPerPixel, src->w, src->h))
+			if (dst->w == src->w * (int)factor && dst->h == src->h * (int)factor && !scale_precondition(factor, SDL_BYTESPERPIXEL(src->format), src->w, src->h))
 			{
-				scale(factor, dst->pixels, dst->pitch, src->pixels, src->pitch, src->format->BytesPerPixel, src->w, src->h);
+				scale(factor, dst->pixels, dst->pitch, src->pixels, src->pitch, SDL_BYTESPERPIXEL(src->format), src->w, src->h);
 				return 0;
 			}
 		}
@@ -791,7 +791,7 @@ int Zoom::_zoomSurfaceY(SDL_Surface * src, SDL_Surface * dst, int flipx, int fli
 
 	// if we're scaling by a factor of 2 or 4, try to use a more efficient function
 	/*
-	if (src->format->BytesPerPixel == 1 && dst->format->BytesPerPixel == 1)
+	if (SDL_BYTESPERPIXEL(src->format) == 1 && SDL_BYTESPERPIXEL(dst->format) == 1)
 	{
 
 #ifdef __SSE2__

@@ -140,6 +140,7 @@ set ( engine_src
   Engine/Adlib/adlplayer.cpp
   Engine/Adlib/fmopl.cpp
   Engine/AdlibMusic.cpp
+  Engine/Audio.cpp
   Engine/CatFile.cpp
   Engine/CrossPlatform.cpp
   Engine/FastLineClip.cpp
@@ -560,8 +561,6 @@ if ( UNIX AND NOT APPLE )
   set_property ( SOURCE main.cpp APPEND PROPERTY COMPILE_DEFINITIONS INSTALLDIR="${data_install_dir}/" )
 endif ()
 if ( APPLE )
-  set ( sdl_src "${MACOS_SDLMAIN_M_PATH}" )
-  set ( openxcom_src ${openxcom_src} ${sdl_src} )
   set ( openxcom_icon "${PROJECT_SOURCE_DIR}/res/mac/AppIcon.icns" )
   if ( CREATE_BUNDLE )
     set ( application_type MACOSX_BUNDLE )
@@ -606,15 +605,14 @@ if ( EMBED_ASSETS )
 endif ()
 
 install ( TARGETS openxcom ${install_dest} DESTINATION ${CMAKE_INSTALL_BINDIR} )
-# Extra link flags for Windows. They need to be set before the SDL/YAML link flags, otherwise you will get strange link errors ('Undefined reference to WinMain@16')
+# Extra link flags for Windows.
 if ( WIN32 )
   set ( basic_windows_libs advapi32.lib shell32.lib shlwapi.lib wininet.lib urlmon.lib )
   if ( MINGW )
     set ( basic_windows_libs ${basic_windows_libs} mingw32 -mwindows )
     set ( static_flags  -static )
-    set ( SDLMIXER_LIBRARY "${SDLMIXER_LIBRARY} -lwinmm" )
   endif ()
-  set ( system_libs ${basic_windows_libs} SDLmain ${static_flags} )
+  set ( system_libs ${basic_windows_libs} ${static_flags} )
 endif ()
 
 # backtrace(3) requires libexecinfo on some *BSD systems
@@ -680,7 +678,4 @@ if ( MSVC OR "${CMAKE_GENERATOR}" STREQUAL "Xcode" )
   source_group ( "Mod" FILES ${mod_src} )
   source_group ( "Savegame" FILES ${savegame_src} )
   source_group ( "Ufopedia" FILES ${ufopedia_src} )
-  if ( APPLE )
-    source_group ( "SDL" FILES ${sdl_src} )
-  endif ()
 endif ()

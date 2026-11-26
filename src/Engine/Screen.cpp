@@ -34,7 +34,7 @@
 #include "FileMap.h"
 #include "Zoom.h"
 #include "Timer.h"
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 namespace OpenXcom
 {
@@ -42,27 +42,16 @@ namespace OpenXcom
 const int Screen::ORIGINAL_WIDTH = 320;
 const int Screen::ORIGINAL_HEIGHT = 200;
 
-static const int VIDEO_WINDOW_POS_LEN = 40;
-static char VIDEO_WINDOW_POS[VIDEO_WINDOW_POS_LEN];
-
-static const char* SDL_VIDEO_CENTERED_UNSET = "SDL_VIDEO_CENTERED=";
-static const char* SDL_VIDEO_CENTERED_CENTER = "SDL_VIDEO_CENTERED=center";
-static const char* SDL_VIDEO_WINDOW_POS_UNSET = "SDL_VIDEO_WINDOW_POS=";
-
 /**
  * Sets up all the internal display flags depending on
  * the current video settings.
  */
 void Screen::makeVideoFlags()
 {
-	_flags = SDL_HWSURFACE|SDL_DOUBLEBUF|SDL_HWPALETTE;
-	if (Options::asyncBlit)
-	{
-		_flags |= SDL_ASYNCBLIT;
-	}
+	_flags = 0;
 	if (useOpenGL())
 	{
-		_flags = SDL_OPENGL;
+		_flags |= SDL_WINDOW_OPENGL;
 		SDL_GL_SetAttribute( SDL_GL_RED_SIZE, 5 );
 		SDL_GL_SetAttribute( SDL_GL_GREEN_SIZE, 5 );
 		SDL_GL_SetAttribute( SDL_GL_BLUE_SIZE, 5 );
@@ -71,35 +60,15 @@ void Screen::makeVideoFlags()
 	}
 	if (Options::allowResize)
 	{
-		_flags |= SDL_RESIZABLE;
+		_flags |= SDL_WINDOW_RESIZABLE;
 	}
-
-	// Handle window positioning
-	if (!Options::fullscreen && Options::rootWindowedMode)
-	{
-		snprintf(VIDEO_WINDOW_POS, VIDEO_WINDOW_POS_LEN, "SDL_VIDEO_WINDOW_POS=%d,%d", Options::windowedModePositionX, Options::windowedModePositionY);
-		SDL_putenv(VIDEO_WINDOW_POS);
-		SDL_putenv((char *)SDL_VIDEO_CENTERED_UNSET);
-	}
-	else if (Options::borderless)
-	{
-		SDL_putenv((char *)SDL_VIDEO_WINDOW_POS_UNSET);
-		SDL_putenv((char *)SDL_VIDEO_CENTERED_CENTER);
-	}
-	else
-	{
-		SDL_putenv((char *)SDL_VIDEO_WINDOW_POS_UNSET);
-		SDL_putenv((char *)SDL_VIDEO_CENTERED_UNSET);
-	}
-
-	// Handle display mode
 	if (Options::fullscreen)
 	{
-		_flags |= SDL_FULLSCREEN;
+		_flags |= SDL_WINDOW_FULLSCREEN;
 	}
 	if (Options::borderless)
 	{
-		_flags |= SDL_NOFRAME;
+		_flags |= SDL_WINDOW_BORDERLESS;
 	}
 
 	_bpp = (use32bitScaler() || useOpenGL()) ? 32 : 8;
@@ -112,7 +81,7 @@ void Screen::makeVideoFlags()
  * Initializes a new display screen for the game to render contents to.
  * The screen is set up based on the current options.
  */
-Screen::Screen() : _baseWidth(ORIGINAL_WIDTH), _baseHeight(ORIGINAL_HEIGHT), _scaleX(1.0), _scaleY(1.0), _flags(0), _numColors(0), _firstColor(0), _pushPalette(false), _flickerFix(false)
+Screen::Screen() : _window(0), _renderer(0), _texture(0), _glContext(0), _screen(0), _baseWidth(ORIGINAL_WIDTH), _baseHeight(ORIGINAL_HEIGHT), _scaleX(1.0), _scaleY(1.0), _flags(0), _numColors(0), _firstColor(0), _pushPalette(false), _flickerFix(false)
 {
 	_flickerFix = Options::oxceEnablePaletteFlickerFix;
 
@@ -121,12 +90,133 @@ Screen::Screen() : _baseWidth(ORIGINAL_WIDTH), _baseHeight(ORIGINAL_HEIGHT), _sc
 }
 
 /**
- * Deletes the buffer from memory. The display screen itself
- * is automatically freed once SDL shuts down.
+ * Closes the game window and frees the display buffers.
  */
 Screen::~Screen()
 {
+	closeWindow();
+}
 
+/**
+ * Returns the game window.
+ * @return Pointer to the window.
+ */
+SDL_Window *Screen::getWindow() const
+{
+	return _window;
+}
+
+/**
+ * Opens the game window with the current video flags, or updates it if it's already open.
+ * A window can't switch between OpenGL and the SDL renderer, so in that case it's recreated.
+ * @param width Window width in pixels.
+ * @param height Window height in pixels.
+ * @return True if the window is ready to draw on.
+ */
+bool Screen::openWindow(int width, int height)
+{
+	bool openGL = (_flags & SDL_WINDOW_OPENGL) != 0;
+	std::string title;
+	if (_window && openGL != ((SDL_GetWindowFlags(_window) & SDL_WINDOW_OPENGL) != 0))
+	{
+		title = SDL_GetWindowTitle(_window);
+		closeWindow();
+	}
+
+	if (!_window)
+	{
+		_window = SDL_CreateWindow(title.c_str(), width, height, _flags);
+		if (!_window)
+		{
+			return false;
+		}
+		CrossPlatform::setWindowIcon(_window, IDI_ICON1, "openxcom.png");
+		SDL_SetWindowMouseGrab(_window, Options::captureMouse);
+		if (openGL)
+		{
+			_glContext = SDL_GL_CreateContext(_window);
+		}
+		else
+		{
+			_renderer = SDL_CreateRenderer(_window, NULL);
+		}
+		if (!_glContext && !_renderer)
+		{
+			return false;
+		}
+	}
+	else
+	{
+		SDL_SetWindowFullscreen(_window, Options::fullscreen);
+		SDL_SetWindowBordered(_window, !Options::borderless);
+		SDL_SetWindowResizable(_window, Options::allowResize);
+		SDL_SetWindowSize(_window, width, height);
+	}
+
+	if (!Options::fullscreen && Options::rootWindowedMode)
+	{
+		SDL_SetWindowPosition(_window, Options::windowedModePositionX, Options::windowedModePositionY);
+	}
+	else if (Options::borderless)
+	{
+		SDL_SetWindowPosition(_window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+	}
+	SDL_SyncWindow(_window);
+	return true;
+}
+
+/**
+ * Closes the game window along with everything drawing to it.
+ */
+void Screen::closeWindow()
+{
+	SDL_DestroyTexture(_texture);
+	SDL_DestroyRenderer(_renderer);
+	if (_glContext)
+	{
+		SDL_GL_DestroyContext(_glContext);
+	}
+	SDL_DestroyWindow(_window);
+	SDL_DestroySurface(_screen);
+	_texture = 0;
+	_renderer = 0;
+	_glContext = 0;
+	_window = 0;
+	_screen = 0;
+}
+
+/**
+ * Creates the buffer the game image is scaled into, matching the window size,
+ * and the texture that puts it on the window.
+ * @return True if the buffer was created.
+ */
+bool Screen::createScreenBuffer()
+{
+	SDL_DestroyTexture(_texture);
+	SDL_DestroySurface(_screen);
+	_texture = 0;
+
+	int width, height;
+	SDL_GetWindowSizeInPixels(_window, &width, &height);
+	_screen = SDL_CreateSurface(width, height, (_bpp == 8) ? SDL_PIXELFORMAT_INDEX8 : SDL_PIXELFORMAT_XRGB8888);
+	if (!_screen || (_bpp == 8 && !SDL_CreateSurfacePalette(_screen)))
+	{
+		return false;
+	}
+	if (_renderer)
+	{
+		_texture = SDL_CreateTexture(_renderer, _screen->format, SDL_TEXTUREACCESS_STREAMING, width, height);
+		if (!_texture)
+		{
+			return false;
+		}
+		SDL_SetTextureScaleMode(_texture, SDL_SCALEMODE_NEAREST);
+		if (_bpp == 8)
+		{
+			SDL_SetTexturePalette(_texture, SDL_GetSurfacePalette(_screen));
+		}
+	}
+	return true;
 }
 
 /**
@@ -148,7 +238,7 @@ void Screen::handle(Action *action)
 {
 	if (Options::debug)
 	{
-		if (action->getDetails()->type == SDL_KEYDOWN && action->getDetails()->key.keysym.sym == SDLK_F8 && (SDL_GetModState() & KMOD_ALT) != 0)
+		if (action->getDetails()->type == SDL_EVENT_KEY_DOWN && action->getDetails()->key.key == SDLK_F8 && (SDL_GetModState() & SDL_KMOD_ALT) != 0)
 		{
 			switch(Timer::gameSlowSpeed)
 			{
@@ -159,12 +249,12 @@ void Screen::handle(Action *action)
 		}
 	}
 
-	if (action->getDetails()->type == SDL_KEYDOWN && action->getDetails()->key.keysym.sym == SDLK_RETURN && (SDL_GetModState() & KMOD_ALT) != 0)
+	if (action->getDetails()->type == SDL_EVENT_KEY_DOWN && action->getDetails()->key.key == SDLK_RETURN && (SDL_GetModState() & SDL_KMOD_ALT) != 0)
 	{
 		Options::fullscreen = !Options::fullscreen;
 		resetDisplay();
 	}
-	else if (action->getDetails()->type == SDL_KEYDOWN && action->getDetails()->key.keysym.sym == Options::keyScreenshot)
+	else if (action->getDetails()->type == SDL_EVENT_KEY_DOWN && action->getDetails()->key.key == Options::keyScreenshot)
 	{
 		std::ostringstream ss;
 		int i = 0;
@@ -191,9 +281,9 @@ void Screen::handle(Action *action)
 void Screen::flip()
 {
 	// perform any requested palette update
-	if (_flickerFix && _pushPalette && _numColors && _screen->format->BitsPerPixel == 8)
+	if (_flickerFix && _pushPalette && _numColors && SDL_BITSPERPIXEL(_screen->format) == 8)
 	{
-		if (_screen->format->BitsPerPixel == 8 && SDL_SetColors(_screen, &(deferredPalette[_firstColor]), _firstColor, _numColors) == 0)
+		if (SDL_BITSPERPIXEL(_screen->format) == 8 && !SDL_SetPaletteColors(SDL_GetSurfacePalette(_screen), &(deferredPalette[_firstColor]), _firstColor, _numColors))
 		{
 			Log(LOG_DEBUG) << "Display palette doesn't match requested palette";
 		}
@@ -211,9 +301,9 @@ void Screen::flip()
 	}
 
 	// perform any requested palette update
-	if (!_flickerFix && _pushPalette && _numColors && _screen->format->BitsPerPixel == 8)
+	if (!_flickerFix && _pushPalette && _numColors && SDL_BITSPERPIXEL(_screen->format) == 8)
 	{
-		if (_screen->format->BitsPerPixel == 8 && SDL_SetColors(_screen, &(deferredPalette[_firstColor]), _firstColor, _numColors) == 0)
+		if (SDL_BITSPERPIXEL(_screen->format) == 8 && !SDL_SetPaletteColors(SDL_GetSurfacePalette(_screen), &(deferredPalette[_firstColor]), _firstColor, _numColors))
 		{
 			Log(LOG_DEBUG) << "Display palette doesn't match requested palette";
 		}
@@ -223,9 +313,14 @@ void Screen::flip()
 
 
 
-	if (SDL_Flip(_screen) == -1)
+	if (_renderer)
 	{
-		throw Exception(SDL_GetError());
+		if (!SDL_UpdateTexture(_texture, NULL, _screen->pixels, _screen->pitch) ||
+			!SDL_RenderTexture(_renderer, _texture, NULL, NULL) ||
+			!SDL_RenderPresent(_renderer))
+		{
+			throw Exception(SDL_GetError());
+		}
 	}
 }
 
@@ -262,17 +357,17 @@ void Screen::setPalette(const SDL_Color* colors, int firstcolor, int ncolors, bo
 		_firstColor = firstcolor;
 	}
 
-	SDL_SetColors(_surface.get(), const_cast<SDL_Color *>(colors), firstcolor, ncolors);
+	SDL_SetPaletteColors(SDL_GetSurfacePalette(_surface.get()), colors, firstcolor, ncolors);
 
-	// defer actual update of screen until SDL_Flip()
-	if (immediately && _screen->format->BitsPerPixel == 8 && SDL_SetColors(_screen, const_cast<SDL_Color *>(colors), firstcolor, ncolors) == 0)
+	// defer actual update of screen until flip()
+	if (immediately && SDL_BITSPERPIXEL(_screen->format) == 8 && !SDL_SetPaletteColors(SDL_GetSurfacePalette(_screen), colors, firstcolor, ncolors))
 	{
 		Log(LOG_DEBUG) << "Display palette doesn't match requested palette";
 	}
 
 	// Sanity check
 	/*
-	SDL_Color *newcolors = _screen->format->palette->colors;
+	SDL_Color *newcolors = SDL_GetSurfacePalette(_screen)->colors;
 	for (int i = firstcolor, j = 0; i < firstcolor + ncolors; i++, j++)
 	{
 		Log(LOG_DEBUG) << (int)newcolors[i].r << " - " << (int)newcolors[i].g << " - " << (int)newcolors[i].b;
@@ -322,15 +417,11 @@ int Screen::getHeight() const
  */
 void Screen::resetDisplay(bool resetVideo, bool noShaders)
 {
-#if defined __linux__ || defined _WIN32 || defined  __CYGWIN__
-	Uint32 oldFlags = _flags;
-#endif
-
 	int width = Options::displayWidth;
 	int height = Options::displayHeight;
 	makeVideoFlags();
 
-	if (!_surface || (_surface->format->BitsPerPixel != _bpp ||
+	if (!_surface || (SDL_BITSPERPIXEL(_surface->format) != _bpp ||
 		_surface->w != _baseWidth ||
 		_surface->h != _baseHeight)) // don't reallocate _surface if not necessary, it's a waste of CPU cycles
 	{
@@ -343,53 +434,30 @@ void Screen::resetDisplay(bool resetVideo, bool noShaders)
 			std::tie(_buffer, _surface) = Surface::NewPair8Bit(_baseWidth, _baseHeight);
 		}
 
-		if (_surface->format->BitsPerPixel == 8)
+		if (SDL_BITSPERPIXEL(_surface->format) == 8)
 		{
-			SDL_SetColors(_surface.get(), deferredPalette, 0, 255);
+			SDL_SetPaletteColors(SDL_GetSurfacePalette(_surface.get()), deferredPalette, 0, 255);
 		}
 	}
-	SDL_SetColorKey(_surface.get(), 0, 0); // turn off color key!
+	SDL_SetSurfaceColorKey(_surface.get(), false, 0); // turn off color key!
 
-	if (resetVideo || _screen->format->BitsPerPixel != _bpp)
+	if (resetVideo || !_screen || SDL_BITSPERPIXEL(_screen->format) != _bpp)
 	{
 		Log(LOG_INFO) << "Attempting to set display to " << width << "x" << height << "x" << _bpp << "...";
-
-#if defined __linux__ || defined _WIN32 || defined  __CYGWIN__
-		// Workaround for segfault when switching to opengl
-		if ((oldFlags & SDL_OPENGL) != (_flags & SDL_OPENGL))
-		{
-			Uint8 cursor = 0;
-			char *_oldtitle = 0;
-			SDL_WM_GetCaption(&_oldtitle, NULL);
-			std::string title(_oldtitle);
-			SDL_QuitSubSystem(SDL_INIT_VIDEO);
-			SDL_InitSubSystem(SDL_INIT_VIDEO);
-
-			// recreate operations done by `Game::Game` constructor
-			SDL_ShowCursor(SDL_ENABLE);
-			SDL_EnableUNICODE(1);
-			CrossPlatform::setWindowIcon(IDI_ICON1, "openxcom.png");
-			SDL_WM_SetCaption(title.c_str(), 0);
-			SDL_WM_GrabInput(Options::captureMouse);
-			SDL_SetCursor(SDL_CreateCursor(&cursor, &cursor, 1,1,0,0));
-		}
-#endif
-		_screen = SDL_SetVideoMode(width, height, _bpp, _flags);
-		if (_screen == 0)
+		if (!openWindow(width, height) || !createScreenBuffer())
 		{
 			Log(LOG_ERROR) << SDL_GetError();
 			Log(LOG_INFO) << "Attempting to set display to default resolution...";
-			_screen = SDL_SetVideoMode(640, 400, _bpp, _flags);
-			if (_screen == 0)
+			if (!openWindow(640, 400) || !createScreenBuffer())
 			{
-				if (_flags & SDL_OPENGL)
+				if (_flags & SDL_WINDOW_OPENGL)
 				{
 					Options::useOpenGL = false;
 				}
 				throw Exception(SDL_GetError());
 			}
 		}
-		Log(LOG_INFO) << "Display set to " << getWidth() << "x" << getHeight() << "x" << (int)_screen->format->BitsPerPixel << ".";
+		Log(LOG_INFO) << "Display set to " << getWidth() << "x" << getHeight() << "x" << (int)SDL_BITSPERPIXEL(_screen->format) << ".";
 	}
 	else
 	{
@@ -494,7 +562,7 @@ void Screen::resetDisplay(bool resetVideo, bool noShaders)
 #endif
 	}
 
-	if (_screen->format->BitsPerPixel == 8)
+	if (SDL_BITSPERPIXEL(_screen->format) == 8)
 	{
 		setPalette(getPalette());
 	}
@@ -542,7 +610,7 @@ int Screen::getCursorLeftBlackBand() const
  */
 void Screen::screenshot(const std::string &filename) const
 {
-	SDL_Surface *screenshot = SDL_AllocSurface(0, getWidth() - getWidth()%4, getHeight(), 24, 0xff, 0xff00, 0xff0000, 0);
+	SDL_Surface *screenshot = SDL_CreateSurface(getWidth() - getWidth()%4, getHeight(), SDL_PIXELFORMAT_RGB24);
 
 	if (useOpenGL())
 	{
@@ -561,7 +629,7 @@ void Screen::screenshot(const std::string &filename) const
 		SDL_BlitSurface(_screen, 0, screenshot, 0);
 	}
 	std::vector<unsigned char> out;
-	if (_screen->format->BitsPerPixel == 8 && Options::oxceRawScreenShots)
+	if (SDL_BITSPERPIXEL(_screen->format) == 8 && Options::oxceRawScreenShots)
 	{
 		SDL_Color *palette = getPalette();
 		lodepng::State state;
@@ -591,7 +659,7 @@ void Screen::screenshot(const std::string &filename) const
 		}
 	}
 
-	SDL_FreeSurface(screenshot);
+	SDL_DestroySurface(screenshot);
 
 	CrossPlatform::writeFile(filename, out);
 }

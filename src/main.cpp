@@ -19,6 +19,7 @@
 #include <sstream>
 #include <exception>
 #include <cassert>
+#include <SDL3/SDL_main.h>
 #include "version.h"
 #include "Engine/Exception.h"
 #include "Engine/Logger.h"
@@ -59,6 +60,7 @@ LONG WINAPI crashLogger(PEXCEPTION_POINTERS exception)
 }
 #else
 #include <signal.h>
+#include <unistd.h>
 void signalLogger(int sig)
 {
 	CrossPlatform::crashDump(&sig, "");
@@ -113,6 +115,14 @@ int main(int argc, char *argv[])
 	signal(SIGSEGV, signalLogger);
 	std::set_terminate(exceptionLogger);
 #endif
+#endif
+#ifdef __APPLE__
+	// Run from the app bundle's resources, where the game data is
+	const char *resources = SDL_GetBasePath();
+	if (resources)
+	{
+		chdir(resources);
+	}
 #endif
 	YAML::setGlobalErrorHandler();
 	CrossPlatform::getErrorDialog();

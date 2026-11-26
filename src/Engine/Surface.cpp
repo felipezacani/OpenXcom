@@ -21,12 +21,11 @@
 #include "ShaderMove.h"
 #include <vector>
 #include <algorithm>
-#include <SDL_image.h>
+#include <SDL3_image/SDL_image.h>
 #include "../lodepng.h"
 #include "Palette.h"
 #include "Exception.h"
 #include "Logger.h"
-#include "SDL2Helpers.h"
 #include "FileMap.h"
 #ifdef _WIN32
 #include <malloc.h>
@@ -168,13 +167,19 @@ Surface::UniqueSurfacePtr Surface::NewSdlSurface(SDL_Surface* surface)
  */
 Surface::UniqueSurfacePtr Surface::NewSdlSurface(const Surface::UniqueBufferPtr& buffer, int bpp, int width, int height)
 {
-	auto surface = SDL_CreateRGBSurfaceFrom(buffer.get(), width, height, bpp, GetPitch(bpp, width), 0, 0, 0, 0);
+	auto format = (bpp == 8) ? SDL_PIXELFORMAT_INDEX8 : SDL_PIXELFORMAT_XRGB8888;
+	auto surface = SDL_CreateSurfaceFrom(width, height, format, buffer.get(), GetPitch(bpp, width));
 	if (!surface)
 	{
 		throw Exception(SDL_GetError());
 	}
 
-	return NewSdlSurface(surface);
+	auto rv = NewSdlSurface(surface);
+	if (bpp == 8 && !SDL_CreateSurfacePalette(surface))
+	{
+		throw Exception(SDL_GetError());
+	}
+	return rv;
 }
 
 /**
@@ -182,19 +187,7 @@ Surface::UniqueSurfacePtr Surface::NewSdlSurface(const Surface::UniqueBufferPtr&
  */
 void Surface::CleanSdlSurface(SDL_Surface* surface)
 {
-	if (surface->flags & SDL_SWSURFACE)
-	{
-		memset(surface->pixels, 0, surface->h * surface->pitch);
-	}
-	else
-	{
-		SDL_Rect c;
-		c.x = 0;
-		c.y = 0;
-		c.w = surface->w;
-		c.h = surface->h;
-		SDL_FillRect(surface, &c, 0);
-	}
+	memset(surface->pixels, 0, surface->h * surface->pitch);
 }
 /**
  * Default deleter for alignment buffer
@@ -218,7 +211,7 @@ void Surface::UniqueBufferDeleter::operator ()(Uint8* buffer)
  */
 void Surface::UniqueSurfaceDeleter::operator ()(SDL_Surface* surf)
 {
-	SDL_FreeSurface(surf);
+	SDL_DestroySurface(surf);
 }
 
 
@@ -249,7 +242,7 @@ Surface::Surface(int width, int height, int x, int y) : _x(x), _y(y), _visible(t
 	_width = _surface->w;
 	_height = _surface->h;
 	_pitch = _surface->pitch;
-	SDL_SetColorKey(_surface.get(), SDL_SRCCOLORKEY, 0);
+	SDL_SetSurfaceColorKey(_surface.get(), true, 0);
 }
 
 /**
@@ -267,7 +260,7 @@ Surface::Surface(const Surface& other) : Surface{ }
 	//move copy
 	*this = Surface(width, height, other._x, other._y);
 	//cant call `setPalette` because its virtual function and it doesn't work correctly in constructor
-	SDL_SetColors(_surface.get(), other.getPalette(), 0, 255);
+	SDL_SetPaletteColors(SDL_GetSurfacePalette(_surface.get()), other.getPalette(), 0, 255);
 	RawCopySurf(_surface, other._surface);
 
 	_x = other._x;
@@ -295,7 +288,7 @@ void Surface::rawCopy(const std::vector<T> &src)
 	// Copy whole thing
 	if (_surface->pitch == _surface->w)
 	{
-		size_t end = std::min(size_t(_surface->w * _surface->h * _surface->format->BytesPerPixel), src.size());
+		size_t end = std::min(size_t(_surface->w * _surface->h * SDL_BYTESPERPIXEL(_surface->format)), src.size());
 		std::copy(src.begin(), src.begin() + end, (T*)_surface->pixels);
 	}
 	// Copy row by row
@@ -369,7 +362,7 @@ void Surface::loadImage(const std::string &filename)
 	if (CrossPlatform::compareExt(filename, "png"))
 	{
 		size_t size;
-		void *data = SDL_LoadFile_RW(rw, &size, SDL_FALSE);
+		void *data = SDL_LoadFile_IO(rw, &size, false);
 		if ((data != NULL) && (size > 8 + 12 + 12)) // minimal PNG file size: header and two empty chunks
 		{
 			std::vector<unsigned char> png;
@@ -399,10 +392,10 @@ void Surface::loadImage(const std::string &filename)
 						ShaderSurface(SurfaceRaw<unsigned char>(image, width, height))
 					);
 					int transparent = 0;
-					for (int c = 0; c < _surface->format->palette->ncolors; ++c)
+					for (int c = 0; c < SDL_GetSurfacePalette(_surface.get())->ncolors; ++c)
 					{
-						SDL_Color *palColor = _surface->format->palette->colors + c;
-						if (palColor->unused == 0)
+						SDL_Color *palColor = SDL_GetSurfacePalette(_surface.get())->colors + c;
+						if (palColor->a == 0)
 						{
 							transparent = c;
 							break;
@@ -422,30 +415,33 @@ void Surface::loadImage(const std::string &filename)
 	}
 	if (_surface)
 	{
-		SDL_RWclose(rw);
+		SDL_CloseIO(rw);
 	}
 	else // Otherwise default to SDL_Image
 	{
-		SDL_RWseek(rw, RW_SEEK_SET, 0); // rewind in case .png was no PNG at all
-		auto surface = NewSdlSurface(IMG_Load_RW(rw, SDL_TRUE));
+		SDL_SeekIO(rw, 0, SDL_IO_SEEK_SET); // rewind in case .png was no PNG at all
+		auto surface = NewSdlSurface(IMG_Load_IO(rw, true));
 		if (!surface)
 		{
-			std::string err = filename + ":" + IMG_GetError();
+			std::string err = filename + ":" + SDL_GetError();
 			throw Exception(err);
 		}
-		if (surface->format->BitsPerPixel != 8)
+		if (SDL_BITSPERPIXEL(surface->format) != 8)
 		{
 			std::string err = filename + ": OpenXcom supports only 8bit images.";
 			throw Exception(err);
 		}
 
 		*this = Surface(surface->w, surface->h, 0, 0);
-		setPalette(surface->format->palette->colors, 0, surface->format->palette->ncolors);
+		SDL_Palette *palette = SDL_GetSurfacePalette(surface.get());
+		setPalette(palette->colors, 0, palette->ncolors);
 		RawCopySurf(_surface, surface);
-		FixTransparent(_surface, surface->format->colorkey);
-		if (surface->format->colorkey != 0)
+		Uint32 colorKey = 0;
+		SDL_GetSurfaceColorKey(surface.get(), &colorKey);
+		FixTransparent(_surface, colorKey);
+		if (colorKey != 0)
 		{
-			Log(LOG_WARNING) << "Image " << filename << " (from SDL) has incorrect transparent color index " << surface->format->colorkey << " (instead of 0).";
+			Log(LOG_WARNING) << "Image " << filename << " (from SDL) has incorrect transparent color index " << colorKey << " (instead of 0).";
 		}
 	}
 }
@@ -462,22 +458,27 @@ void Surface::loadSpk(const std::string& filename)
 	Uint16 flag;
 	int x = 0, y = 0;
 	auto rw = FileMap::getRWopsReadAll(filename);
-	auto rwsize = SDL_RWsize(rw);
+	auto rwsize = SDL_GetIOSize(rw);
 	// Lock the surface
 	lock();
-	while(SDL_RWtell(rw) < rwsize - 1) {
-		flag = SDL_ReadLE16(rw);
+	while(SDL_TellIO(rw) < rwsize - 1) {
+		SDL_ReadU16LE(rw, &flag);
 		if (flag == 65535) {
-			flag = SDL_ReadLE16(rw);
+			SDL_ReadU16LE(rw, &flag);
 			for (int i = 0; i < flag * 2; ++i) { setPixelIterative(&x, &y, 0); }
 		} else if (flag == 65534) {
-			flag = SDL_ReadLE16(rw);
-			for (int i = 0; i < flag * 2; ++i) { setPixelIterative(&x, &y, SDL_ReadU8(rw)); }
+			SDL_ReadU16LE(rw, &flag);
+			for (int i = 0; i < flag * 2; ++i)
+			{
+				Uint8 pixel = 0;
+				SDL_ReadU8(rw, &pixel);
+				setPixelIterative(&x, &y, pixel);
+			}
 		}
 	}
 	// Unlock the surface
 	unlock();
-	SDL_RWclose(rw);
+	SDL_CloseIO(rw);
 }
 
 /**
@@ -494,15 +495,15 @@ void Surface::loadBdy(const std::string &filename)
 	int x = 0, y = 0;
 	int currentRow = 0;
 	auto rw = FileMap::getRWopsReadAll(filename);
-	auto rwsize = SDL_RWsize(rw);
+	auto rwsize = SDL_GetIOSize(rw);
 	// Lock the surface
 	lock();
-	while (SDL_RWtell(rw) < rwsize) {
-		dataByte = SDL_ReadU8(rw);
+	while (SDL_TellIO(rw) < rwsize) {
+		SDL_ReadU8(rw, &dataByte);
 		if (dataByte >= 129)
 		{
 			pixelCnt = 257 - (int)dataByte;
-			dataByte = SDL_ReadU8(rw);
+			SDL_ReadU8(rw, &dataByte);
 			currentRow = y;
 			for (int i = 0; i < pixelCnt; ++i)
 			{
@@ -517,7 +518,7 @@ void Surface::loadBdy(const std::string &filename)
 			currentRow = y;
 			for (int i = 0; i < pixelCnt; ++i)
 			{
-				dataByte = SDL_ReadU8(rw);
+				SDL_ReadU8(rw, &dataByte);
 				if (currentRow == y) // avoid overscan into next row
 					setPixelIterative(&x, &y, dataByte);
 			}
@@ -525,7 +526,7 @@ void Surface::loadBdy(const std::string &filename)
 	}
 	// Unlock the surface
 	unlock();
-	SDL_RWclose(rw);
+	SDL_CloseIO(rw);
 }
 
 /**
@@ -759,7 +760,7 @@ void Surface::drawRect(SDL_Rect *rect, Uint8 color)
 {
 	if (rect->w == 0 || rect->h == 0) return;
 
-	SDL_FillRect(_surface.get(), rect, color);
+	SDL_FillSurfaceRect(_surface.get(), rect, color);
 }
 
 /**
@@ -779,7 +780,7 @@ void Surface::drawRect(Sint16 x, Sint16 y, Sint16 w, Sint16 h, Uint8 color)
 	rect.h = h;
 	rect.x = x;
 	rect.y = y;
-	SDL_FillRect(_surface.get(), &rect, color);
+	SDL_FillSurfaceRect(_surface.get(), &rect, color);
 }
 
 /**
@@ -1012,8 +1013,8 @@ SurfaceCrop Surface::getCrop() const
  */
 void Surface::setPalette(const SDL_Color *colors, int firstcolor, int ncolors)
 {
-	if (_surface->format->BitsPerPixel == 8)
-		SDL_SetColors(_surface.get(), const_cast<SDL_Color *>(colors), firstcolor, ncolors);
+	if (SDL_BITSPERPIXEL(_surface->format) == 8)
+		SDL_SetPaletteColors(SDL_GetSurfacePalette(_surface.get()), colors, firstcolor, ncolors);
 }
 
 /**
@@ -1126,13 +1127,13 @@ void Surface::invalidate(bool valid)
 void Surface::resize(int width, int height)
 {
 	// Set up new surface
-	Uint8 bpp = _surface->format->BitsPerPixel;
+	Uint8 bpp = SDL_BITSPERPIXEL(_surface->format);
 	auto alignedBuffer = NewAlignedBuffer(bpp, width, height);
 	auto surface = NewSdlSurface(alignedBuffer, bpp, width, height);
 
 	// Copy old contents
-	SDL_SetColorKey(surface.get(), SDL_SRCCOLORKEY, 0);
-	SDL_SetColors(surface.get(), getPalette(), 0, 256);
+	SDL_SetSurfaceColorKey(surface.get(), true, 0);
+	SDL_SetPaletteColors(SDL_GetSurfacePalette(surface.get()), getPalette(), 0, 256);
 
 	RawCopySurf(surface, _surface);
 

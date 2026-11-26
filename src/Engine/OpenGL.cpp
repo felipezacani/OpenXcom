@@ -11,7 +11,7 @@
 #ifndef __NO_OPENGL
 
 #include "OpenGL.h"
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include "../Engine/Yaml.h"
 
 #include "Logger.h"
@@ -58,24 +58,6 @@ std::string strGLError(GLenum glErr)
 	return err;
 }
 
-/* Helper types to convert between object pointers and function pointers.
-   Although ignored by some compilers, this conversion is an extension
-   and not guaranteed to be sane for every architecture.
- */
-typedef void (*GenericFunctionPointer)();
-typedef union
-{
-	GenericFunctionPointer FunctionPointer;
-	void *ObjectPointer;
-} UnsafePointerContainer;
-
-inline static GenericFunctionPointer glGetProcAddress(const char *name)
-{
-	UnsafePointerContainer pc;
-	pc.ObjectPointer = SDL_GL_GetProcAddress(name);
-	return pc.FunctionPointer;
-}
-
 #ifndef __APPLE__
 PFNGLCREATEPROGRAMPROC glCreateProgram = 0;
 PFNGLDELETEPROGRAMPROC glDeleteProgram = 0;
@@ -100,13 +82,6 @@ PFNGLUNIFORM2FVPROC glUniform2fv = 0;
 PFNGLUNIFORM4FVPROC glUniform4fv = 0;
 #endif
 
-void * (APIENTRYP glXGetCurrentDisplay)() = 0;
-Uint32 (APIENTRYP glXGetCurrentDrawable)() = 0;
-void (APIENTRYP glXSwapIntervalEXT)(void *display, Uint32 GLXDrawable, int interval);
-
-Uint32 (APIENTRYP wglSwapIntervalEXT)(int interval);
-
-
 
 void OpenGL::resize(unsigned width, unsigned height)
 {
@@ -125,7 +100,7 @@ void OpenGL::resize(unsigned width, unsigned height)
 
 	glBindTexture(GL_TEXTURE_2D, gltexture);
 	glErrorCheck();
-	glPixelStorei(GL_UNPACK_ROW_LENGTH, surface->pitch / surface->format->BytesPerPixel);
+	glPixelStorei(GL_UNPACK_ROW_LENGTH, surface->pitch / SDL_BYTESPERPIXEL(surface->format));
 	glErrorCheck();
 	glTexImage2D(GL_TEXTURE_2D,
 		/* mip-map level = */ 0, /* internal format = */ GL_RGB16_EXT,
@@ -190,7 +165,7 @@ void OpenGL::refresh(bool smooth, unsigned inwidth, unsigned inheight, unsigned 
 
 	glErrorCheck();
 
-	glPixelStorei(GL_UNPACK_ROW_LENGTH, surface->pitch / surface->format->BytesPerPixel);
+	glPixelStorei(GL_UNPACK_ROW_LENGTH, surface->pitch / SDL_BYTESPERPIXEL(surface->format));
 
 	glErrorCheck();
 
@@ -393,27 +368,27 @@ void OpenGL::init(int w, int h)
 
     //bind shader functions
 #ifndef __APPLE__
-	glCreateProgram = (PFNGLCREATEPROGRAMPROC)glGetProcAddress("glCreateProgram");
-	glDeleteProgram = (PFNGLDELETEPROGRAMPROC)glGetProcAddress("glDeleteProgram");
-	glUseProgram = (PFNGLUSEPROGRAMPROC)glGetProcAddress("glUseProgram");
-	glIsProgram = (PFNGLISPROGRAMPROC)glGetProcAddress("glIsProgram");
-	glIsShader = (PFNGLISSHADERPROC)glGetProcAddress("glIsShader");
-	glCreateShader = (PFNGLCREATESHADERPROC)glGetProcAddress("glCreateShader");
-	glDeleteShader = (PFNGLDELETESHADERPROC)glGetProcAddress("glDeleteShader");
-	glShaderSource = (PFNGLSHADERSOURCEPROC)glGetProcAddress("glShaderSource");
-	glCompileShader = (PFNGLCOMPILESHADERPROC)glGetProcAddress("glCompileShader");
-	glAttachShader = (PFNGLATTACHSHADERPROC)glGetProcAddress("glAttachShader");
-	glDetachShader = (PFNGLDETACHSHADERPROC)glGetProcAddress("glDetachShader");
-	glGetAttachedShaders = (PFNGLGETATTACHEDSHADERSPROC)glGetProcAddress("glGetAttachedShaders");
-	glGetProgramiv = (PFNGLGETPROGRAMIVPROC)glGetProcAddress("glGetProgramiv");
-	glGetProgramInfoLog = (PFNGLGETPROGRAMINFOLOGPROC)glGetProcAddress("glGetProgramInfoLog");
-	glGetShaderiv = (PFNGLGETSHADERIVPROC)glGetProcAddress("glGetShaderiv");
-	glGetShaderInfoLog = (PFNGLGETSHADERINFOLOGPROC)glGetProcAddress("glGetShaderInfoLog");
-	glLinkProgram = (PFNGLLINKPROGRAMPROC)glGetProcAddress("glLinkProgram");
-	glGetUniformLocation = (PFNGLGETUNIFORMLOCATIONPROC)glGetProcAddress("glGetUniformLocation");
-	glUniform1i = (PFNGLUNIFORM1IPROC)glGetProcAddress("glUniform1i");
-	glUniform2fv = (PFNGLUNIFORM2FVPROC)glGetProcAddress("glUniform2fv");
-	glUniform4fv = (PFNGLUNIFORM4FVPROC)glGetProcAddress("glUniform4fv");
+	glCreateProgram = (PFNGLCREATEPROGRAMPROC)SDL_GL_GetProcAddress("glCreateProgram");
+	glDeleteProgram = (PFNGLDELETEPROGRAMPROC)SDL_GL_GetProcAddress("glDeleteProgram");
+	glUseProgram = (PFNGLUSEPROGRAMPROC)SDL_GL_GetProcAddress("glUseProgram");
+	glIsProgram = (PFNGLISPROGRAMPROC)SDL_GL_GetProcAddress("glIsProgram");
+	glIsShader = (PFNGLISSHADERPROC)SDL_GL_GetProcAddress("glIsShader");
+	glCreateShader = (PFNGLCREATESHADERPROC)SDL_GL_GetProcAddress("glCreateShader");
+	glDeleteShader = (PFNGLDELETESHADERPROC)SDL_GL_GetProcAddress("glDeleteShader");
+	glShaderSource = (PFNGLSHADERSOURCEPROC)SDL_GL_GetProcAddress("glShaderSource");
+	glCompileShader = (PFNGLCOMPILESHADERPROC)SDL_GL_GetProcAddress("glCompileShader");
+	glAttachShader = (PFNGLATTACHSHADERPROC)SDL_GL_GetProcAddress("glAttachShader");
+	glDetachShader = (PFNGLDETACHSHADERPROC)SDL_GL_GetProcAddress("glDetachShader");
+	glGetAttachedShaders = (PFNGLGETATTACHEDSHADERSPROC)SDL_GL_GetProcAddress("glGetAttachedShaders");
+	glGetProgramiv = (PFNGLGETPROGRAMIVPROC)SDL_GL_GetProcAddress("glGetProgramiv");
+	glGetProgramInfoLog = (PFNGLGETPROGRAMINFOLOGPROC)SDL_GL_GetProcAddress("glGetProgramInfoLog");
+	glGetShaderiv = (PFNGLGETSHADERIVPROC)SDL_GL_GetProcAddress("glGetShaderiv");
+	glGetShaderInfoLog = (PFNGLGETSHADERINFOLOGPROC)SDL_GL_GetProcAddress("glGetShaderInfoLog");
+	glLinkProgram = (PFNGLLINKPROGRAMPROC)SDL_GL_GetProcAddress("glLinkProgram");
+	glGetUniformLocation = (PFNGLGETUNIFORMLOCATIONPROC)SDL_GL_GetProcAddress("glGetUniformLocation");
+	glUniform1i = (PFNGLUNIFORM1IPROC)SDL_GL_GetProcAddress("glUniform1i");
+	glUniform2fv = (PFNGLUNIFORM2FVPROC)SDL_GL_GetProcAddress("glUniform2fv");
+	glUniform4fv = (PFNGLUNIFORM4FVPROC)SDL_GL_GetProcAddress("glUniform4fv");
 
 	shader_support = glCreateProgram && glDeleteProgram && glUseProgram && glCreateShader
 	&& glDeleteShader && glShaderSource && glCompileShader && glAttachShader
@@ -423,12 +398,6 @@ void OpenGL::init(int w, int h)
 #else
 	shader_support = true;
 #endif
-	glXGetCurrentDisplay = (void* (APIENTRYP)())glGetProcAddress("glXGetCurrentDisplay");
-	glXGetCurrentDrawable = (Uint32 (APIENTRYP)())glGetProcAddress("glXGetCurrentDrawable");
-	glXSwapIntervalEXT = (void (APIENTRYP)(void*, Uint32, int))glGetProcAddress("glXSwapIntervalEXT");
-
-	wglSwapIntervalEXT = (Uint32 (APIENTRYP)(int))glGetProcAddress("wglSwapIntervalEXT");
-
 	if (shader_support)
 	{
 		if (glprogram) {
@@ -448,25 +417,7 @@ void OpenGL::init(int w, int h)
 
 void OpenGL::setVSync(bool sync)
 {
-	const int interval = sync ? 1 : 0;
-	if (glXGetCurrentDisplay && glXGetCurrentDrawable && glXSwapIntervalEXT)
-	{
-		void *dpy = glXGetCurrentDisplay();
-		glErrorCheck();
-		Uint32 drawable = glXGetCurrentDrawable();
-		glErrorCheck();
-
-		if (drawable) {
-			glXSwapIntervalEXT(dpy, drawable, interval);
-			glErrorCheck();
-			// Log(LOG_INFO) << "Made an attempt to set vsync via GLX.";
-		}
-	} else if (wglSwapIntervalEXT)
-	{
-		wglSwapIntervalEXT(interval);
-		glErrorCheck();
-		// Log(LOG_INFO) << "Made an attempt to set vsync via WGL.";
-	}
+	SDL_GL_SetSwapInterval(sync ? 1 : 0);
 }
 
 void OpenGL::term()

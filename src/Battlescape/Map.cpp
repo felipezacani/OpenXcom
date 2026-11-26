@@ -2432,7 +2432,7 @@ void Map::scrollKey()
  */
 void Map::fadeShade()
 {
-	bool hold = SDL_GetKeyState(NULL)[Options::keyNightVisionHold];
+	bool hold = SDL_GetKeyboardState(NULL)[SDL_GetScancodeFromKey(Options::keyNightVisionHold, NULL)];
 	if ((_nightVisionOn && !hold) || (!_nightVisionOn && hold))
 	{
 		_nvColor = Options::oxceNightVisionColor;
@@ -2566,7 +2566,7 @@ int Map::getSoundAngle(const Position& pos) const
 	// convert the relative distance to a relative increment of an 80 degree angle
 	// we use +- 80 instead of +- 90, so as not to go ALL the way left or right
 	// which would effectively mute the sound out of one speaker.
-	// since Mix_SetPosition uses modulo 360, we can't feed it a negative number, so add 360 instead.
+	// since Audio::setChannelPosition uses modulo 360, we can't feed it a negative number, so add 360 instead.
 	return 360 + (relativePosition.x / (midPoint / 80.0));
 }
 

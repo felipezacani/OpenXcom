@@ -21,7 +21,6 @@
 #include "Options.h"
 #include "Logger.h"
 #include "Game.h"
-#include "SDL2Helpers.h"
 #include "FileMap.h"
 #include "Adlib/fmopl.h"
 #include "Adlib/adlplayer.h"
@@ -98,9 +97,9 @@ void AdlibMusic::load(const std::string &filename)
  * Loads a music file from a specified rwops.
  * @param rwops rwops of the music data.
  */
-void AdlibMusic::load(SDL_RWops *rwops)
+void AdlibMusic::load(SDL_IOStream *rwops)
 {
-	_data = (char *)SDL_LoadFile_RW(rwops, &_size, SDL_TRUE);
+	_data = (char *)SDL_LoadFile_IO(rwops, &_size, true);
 }
 
 /**
@@ -115,7 +114,8 @@ void AdlibMusic::play(int) const
 		stop();
 		func_setup_music((unsigned char*)_data, _size);
 		func_set_music_volume(127 * _volume);
-		Mix_HookMusic(player, (void*)this);
+		SDL_AudioSpec spec = { SDL_AUDIO_S16, 2, rate };
+		Audio::hookMusic(player, (void*)this, &spec);
 	}
 #endif
 }
@@ -130,7 +130,7 @@ void AdlibMusic::player(void *udata, Uint8 *stream, int len)
 {
 #ifndef __NO_MUSIC
 	// Check SDL volume for Background Mute functionality
-	if (Options::musicVolume == 0 || Mix_VolumeMusic(-1) == 0)
+	if (Options::musicVolume == 0 || Audio::getMusicVolume() == 0)
 		return;
 	if (Options::musicAlwaysLoop && !func_is_music_playing())
 	{

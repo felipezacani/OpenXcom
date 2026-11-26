@@ -78,8 +78,8 @@ OptionsVideoState::OptionsVideoState(OptionsOrigin origin) : OptionsBaseState(or
 	_btnRootWindowedMode = new ToggleTextButton(104, 16, 206, 128);
 
 	// Get available fullscreen modes
-	_res = SDL_ListModes(NULL, SDL_FULLSCREEN);
-	if (_res != (SDL_Rect**)-1 && _res != (SDL_Rect**)0)
+	_res = SDL_GetFullscreenDisplayModes(SDL_GetDisplayForWindow(_game->getScreen()->getWindow()), NULL);
+	if (_res && _res[0])
 	{
 		int i;
 		_resCurrent = -1;
@@ -174,7 +174,7 @@ OptionsVideoState::OptionsVideoState(OptionsOrigin origin) : OptionsBaseState(or
 	_btnLetterbox->onMouseOut((ActionHandler)&OptionsVideoState::txtTooltipOut);
 
 	_btnLockMouse->setText(tr("STR_LOCK_MOUSE"));
-	_btnLockMouse->setPressed(Options::captureMouse == SDL_GRAB_ON);
+	_btnLockMouse->setPressed(Options::captureMouse);
 	_btnLockMouse->onMouseClick((ActionHandler)&OptionsVideoState::btnLockMouseClick);
 	_btnLockMouse->setTooltip("STR_LOCK_MOUSE_DESC");
 	_btnLockMouse->onMouseIn((ActionHandler)&OptionsVideoState::txtTooltipIn);
@@ -358,7 +358,7 @@ OptionsVideoState::OptionsVideoState(OptionsOrigin origin) : OptionsBaseState(or
  */
 OptionsVideoState::~OptionsVideoState()
 {
-
+	SDL_free(_res);
 }
 
 /**
@@ -447,7 +447,7 @@ void OptionsVideoState::txtDisplayWidthChange(Action *)
 	ss >> std::dec >> width;
 	Options::newDisplayWidth = width;
 	// Update resolution mode
-	if (_res != (SDL_Rect**)-1 && _res != (SDL_Rect**)0)
+	if (_res && _res[0])
 	{
 		int i;
 		_resCurrent = -1;
@@ -474,7 +474,7 @@ void OptionsVideoState::txtDisplayHeightChange(Action *)
 	ss >> std::dec >> height;
 	Options::newDisplayHeight = height;
 	// Update resolution mode
-	if (_res != (SDL_Rect**)-1 && _res != (SDL_Rect**)0)
+	if (_res && _res[0])
 	{
 		int i;
 		_resCurrent = -1;
@@ -588,8 +588,8 @@ void OptionsVideoState::btnLetterboxClick(Action *)
  */
 void OptionsVideoState::btnLockMouseClick(Action *)
 {
-	Options::captureMouse = (SDL_GrabMode)_btnLockMouse->getPressed();
-	SDL_WM_GrabInput(Options::captureMouse);
+	Options::captureMouse = _btnLockMouse->getPressed();
+	SDL_SetWindowMouseGrab(_game->getScreen()->getWindow(), Options::captureMouse);
 }
 
 /**
@@ -649,9 +649,9 @@ void OptionsVideoState::resize(int &dX, int &dY)
 void OptionsVideoState::handle(Action *action)
 {
 	State::handle(action);
-	if (action->getDetails()->type == SDL_KEYDOWN && action->getDetails()->key.keysym.sym == SDLK_g && _game->isCtrlPressed())
+	if (action->getDetails()->type == SDL_EVENT_KEY_DOWN && action->getDetails()->key.key == SDLK_G && _game->isCtrlPressed())
 	{
-		_btnLockMouse->setPressed(Options::captureMouse == SDL_GRAB_ON);
+		_btnLockMouse->setPressed(Options::captureMouse);
 	}
 }
 

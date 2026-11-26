@@ -20,7 +20,6 @@
 #include "CatFile.h"
 #include "Logger.h"
 #include "FileMap.h"
-#include "SDL2Helpers.h"
 
 namespace OpenXcom
 {
@@ -29,7 +28,7 @@ namespace OpenXcom
  * Creates a CAT file stream. A CAT file starts with an index of the
  * offset and size of every file contained within. Each file consists
  * of a filename followed by its contents.
- * @param rw SDL_RWops of the CAT file.
+ * @param rw SDL_IOStream of the CAT file.
  */
 CatFile::CatFile(const std::string& filename) : _data(0), _items()
 {
@@ -68,20 +67,22 @@ CatFile::CatFile(const std::string& filename) : _data(0), _items()
 	 */
 	_filename = filename;
 	auto rwops = FileMap::getRWops(filename);
-	auto offset0 = SDL_ReadLE32(rwops); // read the first offset; 8 is the sizeof(item) of the header
-	SDL_RWseek(rwops, 0, RW_SEEK_SET);  // reset the rwops pointer back
+	Uint32 offset0 = 0;
+	SDL_ReadU32LE(rwops, &offset0); // read the first offset; 8 is the sizeof(item) of the header
+	SDL_SeekIO(rwops, 0, SDL_IO_SEEK_SET);  // reset the rwops pointer back
 	size_t filesize;
-	_data = (Uint8 *)SDL_LoadFile_RW(rwops, &filesize, SDL_FALSE); // read all of the file
-	SDL_RWseek(rwops, 0, RW_SEEK_SET);  // and again reset the rwops pointer back
+	_data = (Uint8 *)SDL_LoadFile_IO(rwops, &filesize, false); // read all of the file
+	SDL_SeekIO(rwops, 0, SDL_IO_SEEK_SET);  // and again reset the rwops pointer back
 
 	if (offset0 >= filesize) {
 		Log(LOG_WARNING) << "Catfile(" << filename << "): first offset " << offset0 << ">= file size " << filesize << ", not parsing.";
-		SDL_RWclose(rwops);
+		SDL_CloseIO(rwops);
 		return;
 	}
 	for (Uint32 i = 0; i < offset0 / 8; ++i) {
-		auto offset = SDL_ReadLE32(rwops);
-		SDL_ReadLE32(rwops); // ignore size;
+		Uint32 offset = 0;
+		SDL_ReadU32LE(rwops, &offset);
+		SDL_SeekIO(rwops, 4, SDL_IO_SEEK_CUR); // ignore size
 		// reject bad data
 		if (offset >= filesize) {
 			Log(LOG_WARNING) << "Catfile("<<filename<<"): item "<<i<<" outside of the file: offset="<<offset<<" "<<" filesize="<<filesize;
@@ -95,7 +96,7 @@ CatFile::CatFile(const std::string& filename) : _data(0), _items()
 		std::get<1>(*it) = last_offset - this_offset;
 		last_offset = this_offset;
 	}
-	SDL_RWclose(rwops);
+	SDL_CloseIO(rwops);
 }
 
 /**
@@ -110,14 +111,14 @@ CatFile::~CatFile()
  * Creates and returns an rwops for an item.
  * @param i Object number to load.
  * @param keepname Don't strip internal file name (needed for adlib).
- * @return SDL_RWops for the object data.
+ * @return SDL_IOStream for the object data.
  */
-SDL_RWops *CatFile::getRWops(Uint32 i) {
+SDL_IOStream *CatFile::getRWops(Uint32 i) {
 	if (i >= _items.size()) {
 		Log(LOG_ERROR) << "Catfile<" << _filename << ">::getRWops("<<i<<"): >= size " << _items.size();
 		return NULL;
 	}
-	return SDL_RWFromConstMem(std::get<0>(_items[i]), std::get<1>(_items[i]));
+	return SDL_IOFromConstMem(std::get<0>(_items[i]), std::get<1>(_items[i]));
 }
 
 }
