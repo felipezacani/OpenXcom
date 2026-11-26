@@ -1,7 +1,7 @@
 # OpenXcom [![Workflow Status][workflow-badge]][actions-url]
 
-[workflow-badge]: https://github.com/OpenXcom/OpenXcom/workflows/ci/badge.svg
-[actions-url]: https://github.com/OpenXcom/OpenXcom/actions
+[workflow-badge]: https://github.com/fzacani/OpenXcom/actions/workflows/build.yml/badge.svg
+[actions-url]: https://github.com/fzacani/OpenXcom/actions
 
 OpenXcom is an open-source clone of the popular "UFO: Enemy Unknown" ("X-COM:
 UFO Defense" in the USA release) and "X-COM: Terror From the Deep" videogames
@@ -11,6 +11,106 @@ See more info at the [website](https://openxcom.org)
 and the [wiki](https://www.ufopaedia.org/index.php/OpenXcom).
 
 Uses modified code from SDL\_gfx (LGPL) with permission from author.
+
+## About this fork
+
+This is a personal fork of [OpenXcom Extended](https://github.com/MeridianOXC/OpenXcom)
+(OXCE). It ports the game to SDL3 and adds full controller support, so the
+game can be played from the couch, almost entirely without a mouse or keyboard.
+Savegames and `options.cfg` stay compatible with other OXCE builds.
+
+### SDL3 port
+
+- The game runs on [SDL3](https://www.libsdl.org), SDL3\_image and
+  SDL3\_mixer instead of SDL 1.2, which is long unmaintained.
+- SDL\_gfx, which has no SDL3 version, is no longer needed: the few lines,
+  circles and polygons it drew are drawn by the game itself, pixel for pixel
+  the same.
+- The Pixellate OpenGL shader compiles on macOS, where it showed a black
+  screen.
+- The `deps` folder holds the official SDL3 packages for Visual C++, and a
+  GitHub Actions workflow builds the game on Windows, Linux and macOS.
+
+### Controller support
+
+Any controller SDL3 recognizes as a gamepad works. It was tested with a
+PlayStation 5 DualSense, so the buttons are named the PlayStation way below
+and in the game. Pick up the controller at any time to use it, and move the
+mouse to go back.
+
+**L3 shows a help window with the controls of the current screen**, so the
+tables below are only an overview.
+
+On menus and other screens:
+
+| Button | Action |
+| --- | --- |
+| D-pad / left stick | Move between buttons and lists |
+| Left stick up / down | Scroll a long list |
+| L1 / R1 | Previous / next button, skipping lists |
+| Square / Triangle | A list row's down / up arrow (amounts, order) |
+| Right stick | Move the cursor |
+| Cross | Click |
+| Circle | Back |
+
+On the geoscape:
+
+| Button | Action |
+| --- | --- |
+| Left stick | Spin the globe |
+| Right stick | Move the cursor |
+| L2 / R2 | Zoom out / in |
+| L1 / R1 | Previous / next button on the top bar |
+| Square / Triangle | Slower / faster time |
+| Cross / Circle | Click / back |
+| Options | Options menu |
+
+On the base screen, the focus moves facility by facility. Cross opens a
+facility's screen, Square dismantles it, Triangle opens its Ufopaedia entry,
+and L2 / R2 switch between bases.
+
+In battle:
+
+| Button | Action |
+| --- | --- |
+| Left stick | Scroll the map |
+| Right stick | Move the destination marker (with a path preview), or aim |
+| Cross | Select, walk or fire |
+| Circle | Cancel, or turn to face |
+| L1 / R1 | Previous / next soldier |
+| L2 / R2 | Left / right hand item |
+| D-pad up / down | View the level above / below |
+| D-pad left / right | Toolbar buttons |
+| Square | Kneel / stand up |
+| Triangle | Inventory |
+| R3 | Deselect the soldier for a free cursor |
+| Share / touchpad | End the turn |
+| Options | Options menu |
+
+Aimed actions open a list of the visible targets, with free aiming as a
+fallback, and the area a soldier can reach is outlined on the map.
+
+In the inventory, the D-pad moves item by item. Cross picks an item up; while
+it's held, left / right cycle through the places it can go, the weapons it
+loads and the Unload button, and Cross puts it down. Circle puts it back,
+or closes the inventory, as does Triangle, and L1 / R1 switch soldiers.
+
+### Other changes
+
+- **New geoscape layout**, for mouse players too: the right sidebar is gone,
+  its buttons are a bar across the top, and the globe uses the whole screen.
+  The time, date, funds and time speed are shown in the top right corner.
+  Funds are always shown, so the Show Funds option is gone.
+- New bases suggest their region as a name, and new saves suggest the game's
+  date and time, so they can be confirmed without typing.
+- Unloading a weapon with the other hand full puts the ammo in the belt or
+  backpack before the ground.
+
+### Not done yet
+
+- Text that has to be typed, like renaming soldiers, still needs a keyboard.
+- MIDI music is silent on macOS, as SDL3\_mixer has no native MIDI there; use
+  Adlib music instead.
 
 ## Installation
 
