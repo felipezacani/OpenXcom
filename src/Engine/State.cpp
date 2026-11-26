@@ -451,6 +451,27 @@ bool State::usesControllerFocus() const
 }
 
 /**
+ * Checks if the state uses the controller's right stick its own way,
+ * instead of it moving the mouse cursor.
+ * @return False by default.
+ */
+bool State::handlesRightStick() const
+{
+	return false;
+}
+
+/**
+ * Gets the mouse button a controller button clicks at the cursor with,
+ * while the cursor is in use. By default only the South button clicks.
+ * @param button Controller button.
+ * @return Mouse button, 0 for none.
+ */
+Uint8 State::getCursorClick(SDL_GamepadButton button) const
+{
+	return (button == SDL_GAMEPAD_BUTTON_SOUTH) ? SDL_BUTTON_LEFT : 0;
+}
+
+/**
  * Gets the controller buttons and what they do on this state,
  * for the controller help. By default, moving between buttons and
  * jumping to them, and the arrows of lists that have them.

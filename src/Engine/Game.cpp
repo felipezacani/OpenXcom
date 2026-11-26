@@ -532,7 +532,7 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 					return;
 				case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
 				case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
-					if (usesFocus)
+					if (usesFocus && _states.back()->cyclesFocusWithShoulders())
 					{
 						// Jumps between the buttons, past any list
 						if (down)
@@ -569,11 +569,22 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 			}
 			else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)
 			{
-				sendControllerKey(Options::keyCancel, down);
+				// Back, unless the focus or the state at the cursor clicks with it
+				InteractiveSurface *focus = _states.back()->getControllerFocus();
+				bool clicks = isControllerFocusShown()
+					? focus && focus->getControllerClick(SDL_GAMEPAD_BUTTON_EAST)
+					: _states.back()->getCursorClick(SDL_GAMEPAD_BUTTON_EAST);
+				if (clicks)
+					sendControllerClick(SDL_GAMEPAD_BUTTON_EAST, down);
+				else
+					sendControllerKey(Options::keyCancel, down);
 			}
 			else if (!usesFocus)
 			{
-				break;
+				// With no focus to move, the D-pad is up to the state
+				SDL_Event stateEvent = event;
+				handleEvent(&stateEvent);
+				return;
 			}
 			else if (down)
 			{
@@ -588,7 +599,7 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 		case SDL_EVENT_GAMEPAD_AXIS_MOTION:
 		{
 			bool leftStick = (event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTX || event.gaxis.axis == SDL_GAMEPAD_AXIS_LEFTY);
-			if (!leftStick || !_states.back()->usesControllerFocus())
+			if (!leftStick || !_states.back()->usesControllerFocus() || !_states.back()->movesFocusWithLeftStick())
 			{
 				break;
 			}
@@ -685,7 +696,7 @@ void Game::moveCursorWithStick()
 
 	float x = getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTX);
 	float y = getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTY);
-	if ((x == 0 && y == 0) || !_mouseActive)
+	if ((x == 0 && y == 0) || !_mouseActive || _states.back()->handlesRightStick())
 	{
 		return;
 	}
@@ -722,8 +733,8 @@ void Game::holdControllerDirection(int dx, int dy)
 /**
  * Clicks the element with the controller focus, sending the same mouse
  * button events a mouse would send over it, with the mouse button the
- * element maps the controller button to. Without the focus, the South
- * button left-clicks at the cursor.
+ * element maps the controller button to. Without the focus, it clicks
+ * at the cursor with the mouse button the state maps it to.
  * @param button Controller button.
  * @param down Is the button pressed or released?
  */
@@ -744,13 +755,18 @@ void Game::sendControllerClick(SDL_GamepadButton button, bool down)
 			focus->getControllerClickPoint(x, y);
 			screenToWindow(x, y, windowX, windowY);
 			sendClickAt(windowX, windowY, mouseButton, down);
+			if (!down)
+			{
+				// The click can move the focus, like putting down an item
+				hoverControllerFocus();
+			}
 		}
 	}
-	else if (button == SDL_GAMEPAD_BUTTON_SOUTH)
+	else if (Uint8 mouseButton = _states.back()->getCursorClick(button))
 	{
 		float x, y;
 		SDL_GetMouseState(&x, &y);
-		sendClickAt(x, y, SDL_BUTTON_LEFT, down);
+		sendClickAt(x, y, mouseButton, down);
 	}
 }
 
@@ -790,6 +806,19 @@ void Game::hoverControllerFocus()
 	event.type = SDL_EVENT_MOUSE_MOTION;
 	screenToWindow(x, y, event.motion.x, event.motion.y);
 	handleEvent(&event);
+}
+
+/**
+ * Moves the mouse cursor to a position on the screen, as if the mouse
+ * moved there, for states that move it with the controller their own way.
+ * @param x Horizontal screen position.
+ * @param y Vertical screen position.
+ */
+void Game::moveCursor(int x, int y)
+{
+	float windowX, windowY;
+	screenToWindow(x, y, windowX, windowY);
+	SDL_WarpMouseInWindow(_screen->getWindow(), windowX, windowY);
 }
 
 /**

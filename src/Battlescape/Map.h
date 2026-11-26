@@ -80,7 +80,9 @@ private:
 	int _spriteWidth, _spriteHeight;
 	int _selectorX, _selectorY;
 	int _mouseX, _mouseY;
+	std::vector<Uint8> _movementArea;
 	CursorType _cursorType;
+	bool _cursorHidden;
 	int _cursorSize;
 	int _cacheActiveWeaponUfopediaArticleUnlocked; // -1 = unknown, 0 = locked, 1 = unlocked
 	bool _cacheIsCtrlPressed;
@@ -144,12 +146,22 @@ public:
 	void setSelectorPosition(int mx, int my);
 	/// Gets the currently selected position.
 	void getSelectorPosition(Position *pos) const;
+	/// Gets where the mouse selects a tile, on the screen.
+	void getTileMousePosition(Position pos, int &x, int &y) const;
+	/// Sets how far the selected unit can move into each tile, to outline it.
+	void setMovementArea(std::vector<Uint8> area);
+	/// Outlines the edges of the movement area along a tile.
+	void drawMovementArea(Surface *surface, Tile *tile, Position screenPosition);
 	/// Calculates the offset of a soldier, when it is walking in the middle of 2 tiles.
 	UnitWalkingOffset calculateWalkingOffset(const BattleUnit *unit) const;
 	/// Sets the 3D cursor type.
 	void setCursorType(CursorType type, int size = 1);
 	/// Gets the 3D cursor type.
 	CursorType getCursorType() const;
+	/// Hides or shows the 3D cursor and the path preview, keeping them.
+	void setCursorHidden(bool hidden) { _cursorHidden = hidden; }
+	/// Is the 3D cursor hidden?
+	bool isCursorHidden() const { return _cursorHidden; }
 
 	/// Sets projectile.
 	void setProjectile(Projectile *projectile);

@@ -228,7 +228,6 @@ interfaces:
       - id: button
         color: 133   # minty green
   - type: controllerHelp
-    backgroundImage: BACK01.SCR
     elements:
       - id: palette
         color: 6     # oxide

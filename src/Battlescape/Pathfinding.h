@@ -17,6 +17,7 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenXcom.  If not, see <http://www.gnu.org/licenses/>.
  */
+#include <utility>
 #include <vector>
 #include "Position.h"
 #include "PathfindingNode.h"
@@ -31,6 +32,14 @@ class BattleUnit;
 struct BattleActionCost;
 
 enum BattleActionMove : char;
+
+/// How far a unit can move into a tile this turn.
+enum MovementReach : Uint8
+{
+	REACH_NONE,                ///< Out of reach this turn.
+	REACH_MOVE,                ///< Reachable, but not with the reserved time units left.
+	REACH_MOVE_AND_RESERVE,    ///< Reachable with the reserved time units left.
+};
 
 
 /**
@@ -267,6 +276,8 @@ public:
 	void setUnit(BattleUnit *unit);
 	/// Gets all reachable tiles, based on cost.
 	std::vector<int> findReachable(const BattleUnit *unit, const BattleActionCost &cost);
+	/// Gets all reachable tiles, based on cost, and what reaching each costs.
+	std::vector<std::pair<int, PathfindingCost>> findReachableCosts(const BattleUnit *unit, const BattleActionCost &cost);
 	/// Gets _totalTUCost; finds out whether we can hike somewhere in this turn or not.
 	int getTotalTUCost() const { return _totalTUCost.time; }
 	/// Gets the path preview setting.

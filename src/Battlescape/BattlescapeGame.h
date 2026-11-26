@@ -23,6 +23,7 @@
 #include <string>
 #include <list>
 #include <vector>
+#include <vector>
 
 namespace OpenXcom
 {
@@ -222,6 +223,10 @@ public:
 	void primaryAction(Position pos);
 	/// Activates secondary action (right click).
 	void secondaryAction(Position pos);
+	/// Shows the path the selected unit would walk to a position.
+	void previewMove(Position pos);
+	/// Gets how far a unit can move into each tile this turn.
+	std::vector<Uint8> getMovementArea(BattleUnit *unit);
 	/// Handler for the blaster launcher button.
 	void launchAction();
 	/// Handler for the psi button.

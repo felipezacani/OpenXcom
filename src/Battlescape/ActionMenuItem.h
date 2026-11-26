@@ -66,7 +66,8 @@ public:
 	void mouseIn(Action *action, State *state) override;
 	/// Processes a mouse hover out event.
 	void mouseOut(Action *action, State *state) override;
-
+	/// Checks if the action can take the controller focus.
+	bool isControllerFocusable() const override;
 };
 
 }

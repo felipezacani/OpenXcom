@@ -144,6 +144,14 @@ public:
 	void invMouseOut(Action *action);
 	/// Handler for hitting the [Move Ground Inventory To Base] hotkey.
 	void onMoveGroundInventoryToBase(Action *action);
+	/// Only the inventory takes the controller focus.
+	std::vector<InteractiveSurface*> getControllerFocusCandidates() const override;
+	/// The left stick doesn't move the focus between the items.
+	bool movesFocusWithLeftStick() const override { return false; }
+	/// The shoulder buttons switch soldiers instead.
+	bool cyclesFocusWithShoulders() const override { return false; }
+	/// Gets the controller buttons and what they do in the inventory.
+	ControllerHelp getControllerHelp() const override;
 	/// Handles keypresses.
 	void handle(Action *action) override;
 	/// Runs state functionality every cycle.

@@ -123,8 +123,12 @@ public:
 	void setMouseActive(bool active);
 	/// Gets how far a controller stick or trigger is pushed.
 	float getGamepadAxis(SDL_GamepadAxis axis) const;
+	/// Moves the mouse cursor to a screen position.
+	void moveCursor(int x, int y);
 	/// Switches between the controller focus and the mouse cursor.
 	void setControllerActive(bool active);
+	/// Checks if the controller is in use, instead of the mouse.
+	bool isControllerActive() const { return _controllerActive; }
 	/// Checks if the controller focus is shown on the current state.
 	bool isControllerFocusShown() const;
 	/// Returns whether current state is the param state

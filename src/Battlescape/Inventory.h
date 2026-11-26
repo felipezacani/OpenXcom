@@ -40,6 +40,15 @@ class Timer;
 class Inventory : public InteractiveSurface
 {
 private:
+	/// A place the controller can put the held item: a position in a slot,
+	/// a weapon to load, or with no slot, the Unload button.
+	struct ControllerTarget
+	{
+		const RuleInventory *slot;
+		int x, y;
+		BattleItem *weapon;
+	};
+	static const Uint8 FOCUS_COLOR = 1; // the lightest gray
 	Game *_game;
 	Surface *_grid, *_items, *_gridLabels, *_selection;
 	Uint8 _twoHandedRed, _twoHandedGreen;
@@ -62,6 +71,12 @@ private:
 	RuleInventory *_inventorySlotBackPack = nullptr;
 	RuleInventory *_inventorySlotBelt = nullptr;
 	RuleInventory *_inventorySlotGround = nullptr;
+	BattleItem *_focusItem, *_dropTargetsItem;
+	std::vector<ControllerTarget> _dropTargets;
+	size_t _dropTarget;
+	SDL_Rect _focusArea;
+	Surface *_focusFrame;
+	const Surface *_unloadButton;
 
 	/// Clear all occupied slots markers.
 	std::vector<std::vector<char>>* clearOccupiedSlotsCache();
@@ -71,6 +86,20 @@ private:
 	RuleInventory *getSlotInPosition(int *x, int *y) const;
 	/// Play a sound.
 	void playSound(int sound);
+	/// Finds the first position in a slot where an item fits.
+	bool findFreePosition(const RuleInventory *slot, BattleItem *item, int &x, int &y) const;
+	/// Gets the items shown, one per ground stack.
+	std::vector<BattleItem*> getShownItems() const;
+	/// Gets the area an item is shown in.
+	SDL_Rect getItemArea(const BattleItem *item) const;
+	/// Gets the area a controller target covers.
+	SDL_Rect getTargetArea(const ControllerTarget &target) const;
+	/// Finds the places the controller can put the held item.
+	void findDropTargets();
+	/// Keeps the controller focus on a shown item or a place to put the held item.
+	void syncControllerFocus();
+	/// Moves the controller focus to the nearest shown item in a direction.
+	bool moveFocusToItem(int dx, int dy);
 public:
 	/// Creates a new inventory view at the specified position and size.
 	Inventory(Game *game, int width, int height, int x = 0, int y = 0, bool base = false);
@@ -130,6 +159,20 @@ public:
 	void showWarning(const std::string &msg);
 	/// Animate surface.
 	void animate();
+	/// Sets the Unload button, for the controller to put a held weapon's ammo away with.
+	void setUnloadButton(const Surface *button) { _unloadButton = button; }
+	/// Checks if the inventory can take the controller focus.
+	bool isControllerFocusable() const override;
+	/// The inventory takes the controller focus first.
+	bool isControllerFocusFirst() const override { return true; }
+	/// Shows or hides the controller focus on the inventory.
+	void setControllerFocus(bool focus) override;
+	/// Moves the controller focus between items, or places to put the held item.
+	bool moveControllerFocusWithin(int dx, int dy) override;
+	/// Gets where the controller clicks the inventory.
+	void getControllerClickPoint(int &x, int &y) const override;
+	/// Circle puts the held item back, like a right-click.
+	Uint8 getControllerClick(SDL_GamepadButton button) const override;
 	/// Get current animation frame for inventory.
 	int getAnimFrame() const { return _animFrame; }
 };

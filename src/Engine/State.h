@@ -117,6 +117,14 @@ public:
 	void resetAll();
 	/// Checks if the controller moves a focus between buttons on this state.
 	virtual bool usesControllerFocus() const;
+	/// Checks if the state uses the controller's right stick its own way.
+	virtual bool handlesRightStick() const;
+	/// Checks if the controller's left stick moves the focus, like the D-pad.
+	virtual bool movesFocusWithLeftStick() const { return true; }
+	/// Checks if the controller's shoulder buttons cycle the focus between buttons.
+	virtual bool cyclesFocusWithShoulders() const { return true; }
+	/// Gets the mouse button a controller button clicks at the cursor with.
+	virtual Uint8 getCursorClick(SDL_GamepadButton button) const;
 	/// Gets the elements the controller focus can move between.
 	virtual std::vector<InteractiveSurface*> getControllerFocusCandidates() const;
 	/// Gets the controller buttons and what they do on this state.

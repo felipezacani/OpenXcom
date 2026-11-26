@@ -186,5 +186,14 @@ void ActionMenuItem::mouseOut(Action *action, State *state)
 	InteractiveSurface::mouseOut(action, state);
 }
 
+/**
+ * Checks if the action can take the controller focus, which it can while
+ * it's shown. The focus hovers over it, which highlights it like the mouse.
+ * @return Is it focusable?
+ */
+bool ActionMenuItem::isControllerFocusable() const
+{
+	return _visible && !_hidden;
+}
 
 }

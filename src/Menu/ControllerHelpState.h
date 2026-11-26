@@ -34,6 +34,7 @@ class TextList;
 class ControllerHelpState : public State
 {
 private:
+	static const Uint8 DARK_COLOR = 15; // the darkest gray, in the geoscape and battlescape palettes
 	Window *_window;
 	Text *_txtTitle;
 	TextList *_lstHelp;

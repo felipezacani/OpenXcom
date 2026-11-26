@@ -325,6 +325,7 @@ InventoryState::InventoryState(bool tu, BattlescapeState *parent, Base *base, bo
 	_inv->setTuMode(_tu);
 	_inv->setSelectedUnit(_game->getSavedGame()->getSavedBattle()->getSelectedUnit(), true);
 	_inv->onMouseClick((ActionHandler)&InventoryState::invClick, 0);
+	_inv->setUnloadButton(_btnUnload);
 	_inv->onMouseOver((ActionHandler)&InventoryState::invMouseOver);
 	_inv->onMouseOut((ActionHandler)&InventoryState::invMouseOut);
 
@@ -2114,12 +2115,56 @@ void InventoryState::onMoveGroundInventoryToBase(Action *)
 }
 
 /**
+ * Gets the elements the controller focus moves through: only the
+ * inventory, which moves it between the items.
+ * @return The inventory.
+ */
+std::vector<InteractiveSurface*> InventoryState::getControllerFocusCandidates() const
+{
+	return { _inv };
+}
+
+/**
+ * Gets the controller buttons and what they do in the inventory.
+ * @return Pairs of button and action string IDs.
+ */
+ControllerHelp InventoryState::getControllerHelp() const
+{
+	return {
+		{ "STR_CONTROLLER_DPAD", "STR_CONTROLLER_INVENTORY_MOVE" },
+		{ "STR_CONTROLLER_CROSS", "STR_CONTROLLER_INVENTORY_PICK" },
+		{ "STR_CONTROLLER_CIRCLE", "STR_CONTROLLER_INVENTORY_BACK" },
+		{ "STR_CONTROLLER_TRIANGLE", "STR_CONTROLLER_INVENTORY_CLOSE" },
+		{ "STR_CONTROLLER_L1_R1", "STR_CONTROLLER_SWITCH_SOLDIER" },
+		{ "STR_CONTROLLER_RIGHT_STICK", "STR_CONTROLLER_MOVE_CURSOR" },
+	};
+}
+
+/**
  * Takes care of any events from the core game engine.
  * @param action Pointer to an action.
  */
 void InventoryState::handle(Action *action)
 {
 	State::handle(action);
+
+	if (action->getDetails()->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+	{
+		switch (action->getDetails()->gbutton.button)
+		{
+			case SDL_GAMEPAD_BUTTON_NORTH:
+				btnOkClick(action);
+				return;
+			case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+				btnPrevClick(action);
+				return;
+			case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+				btnNextClick(action);
+				return;
+			default:
+				break;
+		}
+	}
 
 	if (action->getDetails()->type == SDL_EVENT_KEY_DOWN && !_btnQuickSearch->isFocused() && !_txtName->isFocused())
 	{

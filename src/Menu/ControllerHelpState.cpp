@@ -56,7 +56,7 @@ ControllerHelpState::ControllerHelpState(const ControllerHelp &help)
 	centerAllSurfaces();
 
 	// Set up objects
-	setWindowBackground(_window, "controllerHelp");
+	_window->setInnerColor(DARK_COLOR);
 
 	_txtTitle->setBig();
 	_txtTitle->setAlign(ALIGN_CENTER);
@@ -86,6 +86,8 @@ void ControllerHelpState::init()
 	if (_battlescape)
 	{
 		applyBattlescapeTheme("controllerHelp");
+		// Keep the dark fill instead of the theme's background
+		_window->setBackground(0);
 	}
 }
 

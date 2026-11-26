@@ -85,7 +85,7 @@ public:
 	/// Sets the mouse button a controller button clicks the surface with.
 	void setControllerClick(SDL_GamepadButton button, Uint8 mouseButton);
 	/// Gets the mouse button a controller button clicks the surface with.
-	Uint8 getControllerClick(SDL_GamepadButton button) const;
+	virtual Uint8 getControllerClick(SDL_GamepadButton button) const;
 	/// Unpresses the surface.
 	virtual void unpress(State *state);
 	/// Hooks an action handler to a mouse click on the surface.

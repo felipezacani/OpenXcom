@@ -1103,6 +1103,9 @@
     <ClCompile Include="Battlescape\SkillMenuState.cpp">
       <Filter>Battlescape</Filter>
     </ClCompile>
+    <ClCompile Include="Battlescape\TargetListState.cpp">
+      <Filter>Battlescape</Filter>
+    </ClCompile>
     <ClCompile Include="Mod\RuleSkill.cpp">
       <Filter>Mod</Filter>
     </ClCompile>
@@ -2388,6 +2391,9 @@
       <Filter>Battlescape</Filter>
     </ClInclude>
     <ClInclude Include="Battlescape\SkillMenuState.h">
+      <Filter>Battlescape</Filter>
+    </ClInclude>
+    <ClInclude Include="Battlescape\TargetListState.h">
       <Filter>Battlescape</Filter>
     </ClInclude>
     <ClInclude Include="Mod\RuleSkill.h">

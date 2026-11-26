@@ -33,12 +33,15 @@ enum InversionType {INVERT_NONE, INVERT_CLICK, INVERT_TOGGLE};
  */
 class BattlescapeButton : public InteractiveSurface
 {
+private:
+	static const Uint8 FOCUS_COLOR = 1; // the lightest gray
 protected:
 	Uint8 _color;
 	BattlescapeButton **_group;
 	bool _inverted;
 	InversionType _toggleMode;
 	Surface *_altSurface;
+	Surface *_focusFrame;
 public:
 	/// Creates a new image button with the specified size and position.
 	BattlescapeButton(int width, int height, int x = 0, int y = 0);
@@ -62,6 +65,10 @@ public:
 	void allowClickInversion();
 	/// Sets up the "pressed" surface.
 	void initSurfaces(Surface* custom = nullptr);
+	/// Checks if the button can take the controller focus.
+	bool isControllerFocusable() const override;
+	/// Shows or hides the controller focus on the button.
+	void setControllerFocus(bool focus) override;
 	/// Blits this surface onto another one.
 	void blit(SDL_Surface *surface) override;
 	/// Alters both versions of the button's X pos.

@@ -22,6 +22,7 @@
 
 #include <vector>
 #include <string>
+#include <tuple>
 
 namespace OpenXcom
 {
@@ -98,6 +99,44 @@ private:
 	int _autosave;
 	int _numberOfDirectlyVisibleUnits, _numberOfEnemiesTotal, _numberOfEnemiesTotalPlusWounded;
 	Uint8 _indicatorTextColor, _indicatorGreen, _indicatorBlue, _indicatorPurple;
+	/// What the movement area was found for, to find it again when that changes.
+	struct MovementAreaKey
+	{
+		const BattleUnit *unit = nullptr;
+		Position position;
+		int timeUnits = 0, energy = 0, reserved = 0;
+		bool kneeled = false, kneelReserved = false;
+		bool operator==(const MovementAreaKey &other) const
+		{
+			return std::tie(unit, position, timeUnits, energy, reserved, kneeled, kneelReserved) ==
+				std::tie(other.unit, other.position, other.timeUnits, other.energy, other.reserved, other.kneeled, other.kneelReserved);
+		}
+	};
+	MovementAreaKey _movementAreaKey;
+	float _cameraScrollX, _cameraScrollY, _markerX, _markerY;
+	const BattleUnit *_markerUnit;
+	BattleUnit *_unitBeforeFreeCursor;
+	Position _markerTile;
+	Uint64 _lastControllerThink;
+	bool _leftTriggerPulled, _rightTriggerPulled, _wasTargeting, _markerPreviewed, _toolbarFocus;
+	/// Outlines how far the selected unit can move, when that changes.
+	void updateMovementArea();
+	/// Uses a hand item like clicking it, with the controller focus in its menu.
+	void useHandWithController(bool rightHand);
+	/// Scrolls the map and moves the destination marker with the controller sticks.
+	void thinkController();
+	/// Moves the destination marker to a tile, previewing the path to it.
+	void moveMarker(Position tile);
+	/// Shows the 3D cursor and the path again on the marker, once the camera stops.
+	void showCursorAfterScrolling();
+	/// Deselects the soldier to move the cursor freely, or selects them back.
+	void toggleFreeCursor();
+	/// Handles the controller buttons the battlescape uses its own way.
+	void handleControllerButton(SDL_GamepadButton button, Action *action);
+	/// Moves the controller focus into the toolbar buttons.
+	void enterToolbar();
+	/// Moves the controller focus out of the toolbar, back to the map.
+	void leaveToolbar();
 	/// Popups a context sensitive list of actions the user can choose from.
 	void handleItemClick(BattleItem *item, bool rightClick);
 	/// Shifts the red colors of the visible unit buttons backgrounds.
@@ -125,6 +164,18 @@ public:
 	void init() override;
 	/// Runs the timers and handles popups.
 	void think() override;
+	/// The battlescape is played with the cursor, unless the focus is in the toolbar.
+	bool usesControllerFocus() const override { return _toolbarFocus; }
+	/// The toolbar buttons, while the focus is in the toolbar.
+	std::vector<InteractiveSurface*> getControllerFocusCandidates() const override;
+	/// The right stick moves the destination marker, or with no soldier selected, the cursor.
+	bool handlesRightStick() const override;
+	/// Cross clicks at the cursor and Circle right-clicks.
+	Uint8 getCursorClick(SDL_GamepadButton button) const override;
+	/// Gets the controller buttons and what they do on the battlescape.
+	ControllerHelp getControllerHelp() const override;
+	/// Moves the destination marker to a tile, to aim from there.
+	void aimMarkerAt(Position tile);
 	/// Handler for moving mouse over the map.
 	void mapOver(Action *action);
 	/// Handler for pressing the map.

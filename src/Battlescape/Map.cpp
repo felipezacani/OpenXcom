@@ -106,7 +106,7 @@ namespace OpenXcom
  */
 Map::Map(Game *game, int width, int height, int x, int y, int visibleMapHeight) : InteractiveSurface(width, height, x, y),
 	_game(game), _isTFTD(false), _arrow(0), _anyIndicator(false), _isAltPressed(false), _isCtrlPressed(false),
-	_selectorX(0), _selectorY(0), _mouseX(0), _mouseY(0), _cursorType(CT_NORMAL), _cursorSize(1), _animFrame(0),
+	_selectorX(0), _selectorY(0), _mouseX(0), _mouseY(0), _cursorType(CT_NORMAL), _cursorHidden(false), _cursorSize(1), _animFrame(0),
 	_projectile(0), _followProjectile(true), _projectileInFOV(false), _explosionInFOV(false), _launch(false), _visibleMapHeight(visibleMapHeight),
 	_unitDying(false), _smoothingEngaged(false), _flashScreen(false), _bgColor(15), _projectileSet(0), _showObstacles(false), _showInfoOnCursor(false)
 {
@@ -881,7 +881,8 @@ void Map::drawTerrain(Surface *surface)
 	}
 
 
-	bool pathfinderTurnedOn = _save->getPathfinding()->isPathPreviewed();
+	// The path preview hides with the 3D cursor
+	bool pathfinderTurnedOn = _save->getPathfinding()->isPathPreviewed() && !_cursorHidden;
 
 	if (!_waypoints.empty() || (pathfinderTurnedOn && (_previewSettingTu || _previewSettingEnergy)))
 	{
@@ -944,11 +945,12 @@ void Map::drawTerrain(Surface *surface)
 						else
 							Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_FLOOR), tileShade, false, _nvColor);
 					}
+					drawMovementArea(surface, tile, screenPosition);
 
 					auto* unit = tile->getUnit();
 
 					// Draw cursor back
-					if (_cursorType != CT_NONE && _selectorX > itX - _cursorSize && _selectorY > itY - _cursorSize && _selectorX < itX+1 && _selectorY < itY+1 && !_save->getBattleState()->getMouseOverIcons())
+					if (_cursorType != CT_NONE && !_cursorHidden && _selectorX > itX - _cursorSize && _selectorY > itY - _cursorSize && _selectorX < itX+1 && _selectorY < itY+1 && !_save->getBattleState()->getMouseOverIcons())
 					{
 						if (_camera->getViewLevel() == itZ)
 						{
@@ -1285,7 +1287,7 @@ void Map::drawTerrain(Surface *surface)
 					}
 
 					// Draw Path Preview
-					if (_previewSettingArrows && tile->getPreview() != -1 && tile->isDiscovered(O_FLOOR))
+					if (pathfinderTurnedOn && _previewSettingArrows && tile->getPreview() != -1 && tile->isDiscovered(O_FLOOR))
 					{
 						if (itZ > 0 && tile->hasNoFloor(_save))
 						{
@@ -1317,7 +1319,7 @@ void Map::drawTerrain(Surface *surface)
 						}
 					}
 					// Draw cursor front
-					if (_cursorType != CT_NONE && _selectorX > itX - _cursorSize && _selectorY > itY - _cursorSize && _selectorX < itX+1 && _selectorY < itY+1 && !_save->getBattleState()->getMouseOverIcons())
+					if (_cursorType != CT_NONE && !_cursorHidden && _selectorX > itX - _cursorSize && _selectorY > itY - _cursorSize && _selectorX < itX+1 && _selectorY < itY+1 && !_save->getBattleState()->getMouseOverIcons())
 					{
 						if (_camera->getViewLevel() == itZ)
 						{
@@ -2013,6 +2015,86 @@ void Map::mouseOver(Action *action, State *state)
 	setSelectorPosition(_mouseX, _mouseY);
 }
 
+
+/**
+ * Gets where the mouse selects a tile, on the screen: the point
+ * setSelectorPosition() turns into that tile, in the middle of it.
+ * @param pos Position of the tile, on the level in view.
+ * @param x Horizontal screen position.
+ * @param y Vertical screen position.
+ */
+void Map::getTileMousePosition(Position pos, int &x, int &y) const
+{
+	Position screenPosition;
+	_camera->convertMapToScreen(pos, &screenPosition);
+	screenPosition += _camera->getMapOffset();
+	x = screenPosition.x + _spriteWidth / 2;
+	y = screenPosition.y + _spriteWidth - _spriteHeight / 4;
+}
+
+/**
+ * Sets how far the selected unit can move into each tile this turn,
+ * for outlining the area. An empty area hides it.
+ * @param area The reach of each tile, by tile index.
+ */
+void Map::setMovementArea(std::vector<Uint8> area)
+{
+	if (area != _movementArea)
+	{
+		_movementArea = std::move(area);
+		_redraw = true;
+	}
+}
+
+/**
+ * Outlines the edges of the movement area along a tile's floor: green
+ * where the reserved time units stop being left, red where the reach ends.
+ * @param surface Surface to draw on.
+ * @param tile The tile.
+ * @param screenPosition Where the tile is drawn.
+ */
+void Map::drawMovementArea(Surface *surface, Tile *tile, Position screenPosition)
+{
+	if (_movementArea.empty() || !tile->isDiscovered(O_FLOOR))
+	{
+		return;
+	}
+	const Position pos = tile->getPosition();
+	const Uint8 reach = _movementArea[_save->getTileIndex(pos)];
+	if (reach == REACH_NONE)
+	{
+		return;
+	}
+	// The corners of the floor, and the neighbor sharing each side
+	const int x = screenPosition.x, y = screenPosition.y - tile->getYOffset(O_FLOOR);
+	const Position top(x + _spriteWidth / 2, y + _spriteHeight - _spriteWidth / 2, 0);
+	const Position right(x + _spriteWidth - 1, y + _spriteHeight - _spriteWidth / 4, 0);
+	const Position bottom(x + _spriteWidth / 2, y + _spriteHeight - 1, 0);
+	const Position left(x, y + _spriteHeight - _spriteWidth / 4, 0);
+	const struct { Position neighbor, from, to; } sides[] =
+	{
+		{ Position(0, -1, 0), top, right },
+		{ Position(1, 0, 0), right, bottom },
+		{ Position(0, 1, 0), bottom, left },
+		{ Position(-1, 0, 0), left, top },
+	};
+	// The marker colors are color groups, the bright end of which outlines best
+	const Uint8 green = ((Pathfinding::green - 1) << 4) + 1;
+	const Uint8 red = ((Pathfinding::red - 1) << 4) + 1;
+	for (const auto& side : sides)
+	{
+		const Position neighbor = pos + side.neighbor;
+		const Uint8 neighborReach = _save->getTile(neighbor) ? _movementArea[_save->getTileIndex(neighbor)] : REACH_NONE;
+		if (neighborReach == REACH_NONE)
+		{
+			surface->drawLine(side.from.x, side.from.y, side.to.x, side.to.y, red);
+		}
+		else if (reach == REACH_MOVE_AND_RESERVE && neighborReach != REACH_MOVE_AND_RESERVE)
+		{
+			surface->drawLine(side.from.x, side.from.y, side.to.x, side.to.y, green);
+		}
+	}
+}
 
 /**
  * Sets the selector to a certain tile on the map.

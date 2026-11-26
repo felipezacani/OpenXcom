@@ -20,6 +20,7 @@
 #include <sstream>
 #include <iomanip>
 #include "../fmath.h"
+#include "TargetListState.h"
 #include "Map.h"
 #include "Camera.h"
 #include "BattlescapeState.h"
@@ -92,6 +93,20 @@
 namespace OpenXcom
 {
 
+namespace
+{
+
+// How fast the left stick scrolls the map when pushed all the way, in screen pixels per second
+const float CAMERA_SCROLL_SPEED = 400.0f;
+// How fast the right stick moves the destination marker when pushed all the way, in screen pixels per second
+const float MARKER_SPEED = 200.0f;
+// How close to the edges of the map view the marker can get before the map scrolls under it
+const int MARKER_MARGIN = 32;
+// How far a trigger has to be pulled to use a hand item
+const float TRIGGER_THRESHOLD = 0.5f;
+
+}
+
 /**
  * Initializes all the elements in the Battlescape screen.
  * @param game Pointer to the core game.
@@ -103,7 +118,9 @@ BattlescapeState::BattlescapeState() :
 	_xBeforeMouseScrolling(0), _yBeforeMouseScrolling(0),
 	_totalMouseMoveX(0), _totalMouseMoveY(0), _mouseMovedOverThreshold(0), _mouseOverIcons(false),
 	_autosave(0),
-	_numberOfDirectlyVisibleUnits(0), _numberOfEnemiesTotal(0), _numberOfEnemiesTotalPlusWounded(0)
+	_numberOfDirectlyVisibleUnits(0), _numberOfEnemiesTotal(0), _numberOfEnemiesTotalPlusWounded(0),
+	_cameraScrollX(0), _cameraScrollY(0), _markerX(0), _markerY(0), _markerUnit(0), _unitBeforeFreeCursor(0), _lastControllerThink(0),
+	_leftTriggerPulled(false), _rightTriggerPulled(false), _wasTargeting(false), _markerPreviewed(false), _toolbarFocus(false)
 {
 	_save = _game->getSavedGame()->getSavedBattle();
 
@@ -872,6 +889,19 @@ void BattlescapeState::think()
 			}
 			_animTimer->think(this, 0);
 			_gameTimer->think(this, 0);
+			thinkController();
+			updateMovementArea();
+			// Aiming with the controller starts by picking from the targets
+			bool targeting = _battleGame->getCurrentAction()->targeting;
+			if (targeting && !_wasTargeting && _game->isControllerActive() && _battleGame->getCurrentAction()->type != BA_LAUNCH)
+			{
+				std::vector<BattleUnit*> targets = TargetListState::findTargets(_save);
+				if (!targets.empty())
+				{
+					_game->pushState(new TargetListState(this, std::move(targets)));
+				}
+			}
+			_wasTargeting = targeting;
 			if (popped)
 			{
 				_battleGame->handleNonTargetAction();
@@ -887,6 +917,367 @@ void BattlescapeState::think()
 			return;
 		}
 	}
+}
+
+/**
+ * Outlines how far the selected unit can move this turn, while it can
+ * be moved: on the player's turn, with no action going on or aimed.
+ * The area is only found again when something it depends on changes.
+ */
+void BattlescapeState::updateMovementArea()
+{
+	MovementAreaKey key;
+	BattleUnit *unit = _save->getSelectedUnit();
+	if (unit && _save->getSide() == FACTION_PLAYER && _battleGame->playableUnitSelected() && !_battleGame->isBusy() && !_battleGame->getCurrentAction()->targeting)
+	{
+		key.unit = unit;
+		key.position = unit->getPosition();
+		key.timeUnits = unit->getTimeUnits();
+		key.energy = unit->getEnergy();
+		key.reserved = _battleGame->getReservedAction();
+		key.kneeled = unit->isKneeled();
+		key.kneelReserved = _save->getKneelReserved();
+	}
+	if (key == _movementAreaKey)
+	{
+		return;
+	}
+	_movementAreaKey = key;
+	_map->setMovementArea(unit && key.unit ? _battleGame->getMovementArea(unit) : std::vector<Uint8>());
+}
+
+/**
+ * Lets the controller look around and move: the left stick scrolls the
+ * map and the right stick moves the selected unit's destination marker,
+ * both faster the further they're pushed.
+ */
+void BattlescapeState::thinkController()
+{
+	Uint64 now = SDL_GetTicks();
+	float seconds = std::min((now - _lastControllerThink) / 1000.0f, 0.1f);
+	_lastControllerThink = now;
+
+	// Using the mouse takes the focus out of the toolbar
+	if (_toolbarFocus && !_game->isControllerActive())
+	{
+		leaveToolbar();
+	}
+
+	// Squared, for finer control when barely pushed; in the toolbar, the left stick moves the focus instead
+	float x = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_LEFTX);
+	float y = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_LEFTY);
+	if (!_toolbarFocus && (x != 0 || y != 0))
+	{
+		_cameraScrollX -= x * std::abs(x) * CAMERA_SCROLL_SPEED * seconds;
+		_cameraScrollY -= y * std::abs(y) * CAMERA_SCROLL_SPEED * seconds;
+		int dx = (int)_cameraScrollX, dy = (int)_cameraScrollY;
+		_cameraScrollX -= dx;
+		_cameraScrollY -= dy;
+		if (dx || dy)
+		{
+			// Hide the 3D cursor and the path, or it'd look like the camera moves them
+			_map->setCursorHidden(true);
+			_map->getCamera()->scrollXY(dx, dy, true);
+		}
+	}
+	else if (_map->isCursorHidden())
+	{
+		showCursorAfterScrolling();
+	}
+
+	// The triggers use the hand items, like clicking them
+	bool leftTrigger = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >= TRIGGER_THRESHOLD;
+	bool rightTrigger = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >= TRIGGER_THRESHOLD;
+	if (leftTrigger && !_leftTriggerPulled)
+	{
+		useHandWithController(false);
+	}
+	if (rightTrigger && !_rightTriggerPulled)
+	{
+		useHandWithController(true);
+	}
+	_leftTriggerPulled = leftTrigger;
+	_rightTriggerPulled = rightTrigger;
+
+	x = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTX);
+	y = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHTY);
+	BattleUnit *unit = _save->getSelectedUnit();
+	if ((x == 0 && y == 0) || !unit || !_battleGame->playableUnitSelected())
+	{
+		return;
+	}
+	if (_toolbarFocus)
+	{
+		leaveToolbar();
+	}
+	if (_markerUnit != unit)
+	{
+		_markerUnit = unit;
+		_markerX = unit->getPosition().x + 0.5f;
+		_markerY = unit->getPosition().y + 0.5f;
+		_markerTile = Position(-1, -1, -1);
+	}
+	// On screen, moving a tile along the map's x and y axes moves 16 pixels across and 8 down or up
+	float screenX = x * std::abs(x) * MARKER_SPEED * seconds;
+	float screenY = y * std::abs(y) * MARKER_SPEED * seconds;
+	_markerX = Clamp(_markerX + screenX / 32 + screenY / 16, 0.0f, _save->getMapSizeX() - 0.01f);
+	_markerY = Clamp(_markerY - screenX / 32 + screenY / 16, 0.0f, _save->getMapSizeY() - 0.01f);
+	Position tile((int)_markerX, (int)_markerY, _map->getCamera()->getViewLevel());
+	if (tile != _markerTile)
+	{
+		moveMarker(tile);
+	}
+}
+
+/**
+ * Shows the 3D cursor and the path again once the camera stops,
+ * back on the destination marker. A marker scrolled off the screen
+ * stays hidden until the right stick moves it.
+ */
+void BattlescapeState::showCursorAfterScrolling()
+{
+	if (_markerUnit && _markerUnit == _save->getSelectedUnit() && _markerTile.x >= 0)
+	{
+		int x, y;
+		_map->getTileMousePosition(_markerTile, x, y);
+		if (x < 0 || x >= _map->getWidth() || y < 0 || y >= _icons->getY())
+		{
+			return;
+		}
+		_game->moveCursor(x, y);
+	}
+	_map->setCursorHidden(false);
+}
+
+/**
+ * Moves the destination marker to a tile, to move or aim from there.
+ * @param tile Position of the tile.
+ */
+void BattlescapeState::aimMarkerAt(Position tile)
+{
+	_markerUnit = _save->getSelectedUnit();
+	_markerX = tile.x + 0.5f;
+	_markerY = tile.y + 0.5f;
+	moveMarker(tile);
+}
+
+/**
+ * Uses a hand item like clicking it, which opens its action menu,
+ * with the controller focus on the menu's first action.
+ * @param rightHand Right hand or left?
+ */
+void BattlescapeState::useHandWithController(bool rightHand)
+{
+	_game->setControllerActive(true);
+	SDL_Event event = {};
+	event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+	event.button.button = SDL_BUTTON_LEFT;
+	Action action(&event, 0.0, 0.0, 0, 0);
+	if (rightHand)
+		btnRightHandItemClick(&action);
+	else
+		btnLeftHandItemClick(&action);
+}
+
+/**
+ * Handles the controller buttons the battlescape gives its own actions.
+ * @param button Controller button.
+ * @param action Pointer to the button's action.
+ */
+void BattlescapeState::handleControllerButton(SDL_GamepadButton button, Action *action)
+{
+	switch (button)
+	{
+		// The shoulder buttons go through all the soldiers, even the ones marked done
+		case SDL_GAMEPAD_BUTTON_LEFT_SHOULDER:
+			selectPreviousPlayerUnit(false, false, false);
+			break;
+		case SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER:
+			selectNextPlayerUnit(false, false, false);
+			break;
+		case SDL_GAMEPAD_BUTTON_RIGHT_STICK:
+			toggleFreeCursor();
+			break;
+		case SDL_GAMEPAD_BUTTON_DPAD_UP:
+			btnMapUpClick(action);
+			break;
+		case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
+			btnMapDownClick(action);
+			break;
+		case SDL_GAMEPAD_BUTTON_DPAD_LEFT:
+		case SDL_GAMEPAD_BUTTON_DPAD_RIGHT:
+			enterToolbar();
+			break;
+		case SDL_GAMEPAD_BUTTON_WEST:
+			btnKneelClick(action);
+			break;
+		case SDL_GAMEPAD_BUTTON_NORTH:
+			// The inventory opens with its controller focus on
+			_game->setControllerActive(true);
+			btnInventoryClick(action);
+			break;
+		case SDL_GAMEPAD_BUTTON_BACK:
+		case SDL_GAMEPAD_BUTTON_TOUCHPAD:
+			btnEndTurnClick(action);
+			break;
+		case SDL_GAMEPAD_BUTTON_START:
+			btnHelpClick(action);
+			break;
+		default:
+			break;
+	}
+}
+
+/**
+ * Moves the controller focus into the toolbar buttons, back to the
+ * button it was on last. The D-pad then moves it like on any screen.
+ */
+void BattlescapeState::enterToolbar()
+{
+	_toolbarFocus = true;
+	_game->setControllerActive(true);
+}
+
+/**
+ * Moves the controller focus out of the toolbar, back to the map.
+ */
+void BattlescapeState::leaveToolbar()
+{
+	showControllerFocus(false);
+	_toolbarFocus = false;
+}
+
+/**
+ * Gets the elements the controller focus moves through: the toolbar
+ * buttons while the focus is in the toolbar, none otherwise.
+ * @return The toolbar buttons, or none.
+ */
+std::vector<InteractiveSurface*> BattlescapeState::getControllerFocusCandidates() const
+{
+	return _toolbarFocus ? State::getControllerFocusCandidates() : std::vector<InteractiveSurface*>();
+}
+
+/**
+ * Deselects the soldier, so the right stick moves the cursor freely and
+ * clicking a soldier selects them, or selects the soldier back.
+ */
+void BattlescapeState::toggleFreeCursor()
+{
+	if (!allowButtons())
+	{
+		return;
+	}
+	BattleUnit *unit = 0;
+	if (playableUnitSelected())
+	{
+		_unitBeforeFreeCursor = _save->getSelectedUnit();
+	}
+	else if (_unitBeforeFreeCursor && !_unitBeforeFreeCursor->isOut() && _unitBeforeFreeCursor->getFaction() == FACTION_PLAYER)
+	{
+		unit = _unitBeforeFreeCursor;
+	}
+	else
+	{
+		selectNextPlayerUnit(false, false, false);
+		return;
+	}
+	_save->setSelectedUnit(unit);
+	updateSoldierInfo();
+	if (unit)
+	{
+		_map->getCamera()->centerOnPosition(unit->getPosition());
+	}
+	_markerUnit = 0;
+	_battleGame->cancelAllActions();
+	_battleGame->getCurrentAction()->actor = unit;
+	_battleGame->setupCursor();
+}
+
+/**
+ * The right stick moves the selected soldier's destination marker,
+ * or with none selected, the cursor.
+ * @return True with a soldier selected.
+ */
+bool BattlescapeState::handlesRightStick() const
+{
+	return _battleGame->playableUnitSelected();
+}
+
+/**
+ * Gets the mouse button a controller button clicks at the cursor with:
+ * Cross clicks, Circle right-clicks, which cancels or turns the unit.
+ * @param button Controller button.
+ * @return Mouse button, 0 for none.
+ */
+Uint8 BattlescapeState::getCursorClick(SDL_GamepadButton button) const
+{
+	if (button == SDL_GAMEPAD_BUTTON_EAST)
+	{
+		return SDL_BUTTON_RIGHT;
+	}
+	return State::getCursorClick(button);
+}
+
+/**
+ * Gets the controller buttons and what they do on the battlescape.
+ * @return Pairs of button and action string IDs.
+ */
+ControllerHelp BattlescapeState::getControllerHelp() const
+{
+	if (_toolbarFocus)
+	{
+		return {
+			{ "STR_CONTROLLER_DPAD_LEFT_STICK", "STR_CONTROLLER_MOVE_FOCUS" },
+			{ "STR_CONTROLLER_CROSS", "STR_CONTROLLER_CLICK" },
+			{ "STR_CONTROLLER_CIRCLE", "STR_CONTROLLER_BACK_TO_MAP" },
+		};
+	}
+	return {
+		{ "STR_CONTROLLER_LEFT_STICK", "STR_CONTROLLER_SCROLL_MAP" },
+		{ "STR_CONTROLLER_RIGHT_STICK", "STR_CONTROLLER_MOVE_MARKER" },
+		{ "STR_CONTROLLER_CROSS", "STR_CONTROLLER_BATTLE_CLICK" },
+		{ "STR_CONTROLLER_CIRCLE", "STR_CONTROLLER_BATTLE_CANCEL" },
+		{ "STR_CONTROLLER_L1_R1", "STR_CONTROLLER_SWITCH_SOLDIER" },
+		{ "STR_CONTROLLER_L2_R2", "STR_CONTROLLER_HAND_ITEMS" },
+		{ "STR_CONTROLLER_R3", "STR_CONTROLLER_FREE_CURSOR" },
+		{ "STR_CONTROLLER_DPAD_UP_DOWN", "STR_CONTROLLER_VIEW_LEVEL" },
+		{ "STR_CONTROLLER_DPAD_LEFT_RIGHT", "STR_CONTROLLER_TOOLBAR" },
+		{ "STR_CONTROLLER_SQUARE", "STR_CONTROLLER_KNEEL" },
+		{ "STR_CONTROLLER_TRIANGLE", "STR_CONTROLLER_INVENTORY" },
+		{ "STR_CONTROLLER_SHARE_TOUCHPAD", "STR_CONTROLLER_END_TURN" },
+		{ "STR_CONTROLLER_OPTIONS", "STR_CONTROLLER_OPTIONS_MENU" },
+	};
+}
+
+/**
+ * Moves the destination marker to a tile: the mouse cursor goes there, so
+ * the map selects it and a click there walks, and the path to it is shown.
+ * The map scrolls to keep the marker on screen.
+ * @param tile Position of the tile.
+ */
+void BattlescapeState::moveMarker(Position tile)
+{
+	_markerTile = tile;
+	_map->setCursorHidden(false);
+	int x, y;
+	_map->getTileMousePosition(tile, x, y);
+	int dx = 0, dy = 0;
+	if (x < MARKER_MARGIN)
+		dx = MARKER_MARGIN - x;
+	else if (x > _map->getWidth() - MARKER_MARGIN)
+		dx = _map->getWidth() - MARKER_MARGIN - x;
+	if (y < MARKER_MARGIN)
+		dy = MARKER_MARGIN - y;
+	else if (y > _icons->getY() - MARKER_MARGIN)
+		dy = _icons->getY() - MARKER_MARGIN - y;
+	if (dx || dy)
+	{
+		_map->getCamera()->scrollXY(dx, dy, true);
+		_map->getTileMousePosition(tile, x, y);
+	}
+	_game->moveCursor(x, y);
+	_battleGame->previewMove(tile);
+	_markerPreviewed = true;
 }
 
 /**
@@ -990,6 +1381,10 @@ void BattlescapeState::mapOver(Action *action)
 		// We don't want to look the mouse-cursor jumping :)
 		_game->getCursor()->handle(action);
 	}
+	else if (action->getDetails()->type == SDL_EVENT_MOUSE_MOTION)
+	{
+		_map->setCursorHidden(false);
+	}
 }
 
 /**
@@ -1071,6 +1466,12 @@ void BattlescapeState::mapClick(Action *action)
 	// right-click aborts walking state
 	if (_game->isRightClick(action))
 	{
+		// The marker's path only shows where it leads, so it doesn't take a right-click to clear
+		if (_markerPreviewed && !_battleGame->getCurrentAction()->targeting)
+		{
+			_battleGame->getPathfinding()->removePreview();
+		}
+		_markerPreviewed = false;
 		if (_battleGame->cancelCurrentAction())
 		{
 			return;
@@ -1082,7 +1483,7 @@ void BattlescapeState::mapClick(Action *action)
 
 
 	// don't accept leftclicks if there is no cursor or there is an action busy
-	if (_map->getCursorType() == CT_NONE || _battleGame->isBusy()) return;
+	if (_map->getCursorType() == CT_NONE || _map->isCursorHidden() || _battleGame->isBusy()) return;
 
 	Position pos;
 	_map->getSelectorPosition(&pos);
@@ -1102,6 +1503,7 @@ void BattlescapeState::mapClick(Action *action)
 		}
 		else if (_game->isLeftClick(action, true))
 		{
+			_markerPreviewed = false;
 			_battleGame->primaryAction(pos);
 		}
 		else if (_game->isMiddleClick(action, true))
@@ -2698,13 +3100,26 @@ inline void BattlescapeState::handle(Action *action)
 {
 	if (!_firstInit)
 	{
-		if (_game->getCursor()->getVisible() || ((action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_DOWN || action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_UP) && _game->isRightClick(action)))
+		// The controller focus in the toolbar hides the cursor, without the battle being busy
+		if (_game->getCursor()->getVisible() || _toolbarFocus || ((action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_DOWN || action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_UP) && _game->isRightClick(action)))
 		{
+			// Circle takes the focus out of the toolbar, instead of opening the menu
+			if (_toolbarFocus && action->getDetails()->type == SDL_EVENT_KEY_DOWN && action->getDetails()->key.key == Options::keyCancel)
+			{
+				leaveToolbar();
+				return;
+			}
+
 			State::handle(action);
 
 			if (Options::touchEnabled == false && _isMouseScrolling && !Options::battleDragScrollInvert)
 			{
 				_map->setSelectorPosition((_cursorPosition.x - _game->getScreen()->getCursorLeftBlackBand()) / action->getXScale(), (_cursorPosition.y - _game->getScreen()->getCursorTopBlackBand()) / action->getYScale());
+			}
+
+			if (action->getDetails()->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+			{
+				handleControllerButton((SDL_GamepadButton)action->getDetails()->gbutton.button, action);
 			}
 
 			if (Options::oxceThumbButtons && action->getDetails()->type == SDL_EVENT_MOUSE_BUTTON_DOWN)

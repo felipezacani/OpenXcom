@@ -1459,9 +1459,9 @@ bool Pathfinding::bresenhamPath(Position origin, Position target, BattleActionMo
  * Uses Dijkstra's algorithm.
  * @param unit Pointer to the unit.
  * @param tuMax The maximum cost of the path to each tile.
- * @return An array of reachable tiles, sorted in ascending order of cost. The first tile is the start location.
+ * @return An array of reachable tiles and what reaching each costs, sorted in ascending order of cost. The first tile is the start location.
  */
-std::vector<int> Pathfinding::findReachable(const BattleUnit *unit, const BattleActionCost &cost)
+std::vector<std::pair<int, PathfindingCost>> Pathfinding::findReachableCosts(const BattleUnit *unit, const BattleActionCost &cost)
 {
 	const Position start = unit->getPosition();
 	int tuMax = unit->getTimeUnits() - cost.Time;
@@ -1506,11 +1506,27 @@ std::vector<int> Pathfinding::findReachable(const BattleUnit *unit, const Battle
 		reachable.push_back(currentNode);
 	}
 	std::sort(reachable.begin(), reachable.end(), MinNodeCosts());
-	std::vector<int> tiles;
+	std::vector<std::pair<int, PathfindingCost>> tiles;
 	tiles.reserve(reachable.size());
 	for (auto* pn : reachable)
 	{
-		tiles.push_back(_save->getTileIndex(pn->getPosition()));
+		tiles.push_back({ _save->getTileIndex(pn->getPosition()), pn->getTUCost(false) });
+	}
+	return tiles;
+}
+
+/**
+ * Locates all tiles reachable to @a *unit with a TU cost no more than @a tuMax.
+ * @param unit Pointer to the unit.
+ * @param tuMax The maximum cost of the path to each tile.
+ * @return An array of reachable tiles, sorted in ascending order of cost. The first tile is the start location.
+ */
+std::vector<int> Pathfinding::findReachable(const BattleUnit *unit, const BattleActionCost &cost)
+{
+	std::vector<int> tiles;
+	for (const auto& reachable : findReachableCosts(unit, cost))
+	{
+		tiles.push_back(reachable.first);
 	}
 	return tiles;
 }

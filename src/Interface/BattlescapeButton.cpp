@@ -29,7 +29,7 @@ namespace OpenXcom
  * @param x X position in pixels.
  * @param y Y position in pixels.
  */
-BattlescapeButton::BattlescapeButton(int width, int height, int x, int y) : InteractiveSurface(width, height, x, y), _color(0), _group(0), _inverted(false), _toggleMode(INVERT_NONE), _altSurface(0)
+BattlescapeButton::BattlescapeButton(int width, int height, int x, int y) : InteractiveSurface(width, height, x, y), _color(0), _group(0), _inverted(false), _toggleMode(INVERT_NONE), _altSurface(0), _focusFrame(0)
 {
 }
 
@@ -39,6 +39,7 @@ BattlescapeButton::BattlescapeButton(int width, int height, int x, int y) : Inte
 BattlescapeButton::~BattlescapeButton()
 {
 	delete _altSurface;
+	delete _focusFrame;
 }
 
 /**
@@ -214,6 +215,34 @@ void BattlescapeButton::blit(SDL_Surface *surface)
 	{
 		Surface::blit(surface);
 	}
+	if (_focusFrame != 0)
+	{
+		_focusFrame->setX(getX());
+		_focusFrame->setY(getY());
+		_focusFrame->blit(surface);
+	}
+}
+
+/**
+ * Checks if the button can take the controller focus,
+ * which it can while it's shown.
+ * @return Is it focusable?
+ */
+bool BattlescapeButton::isControllerFocusable() const
+{
+	return _visible && !_hidden;
+}
+
+/**
+ * Shows or hides the controller focus, as a light outline around the
+ * button, since the button's own graphic has no outline of its own.
+ * @param focus Does it have the controller focus?
+ */
+void BattlescapeButton::setControllerFocus(bool focus)
+{
+	InteractiveSurface::setControllerFocus(focus);
+	delete _focusFrame;
+	_focusFrame = focus ? createFocusFrame(getX(), getY(), getWidth(), getHeight(), FOCUS_COLOR) : 0;
 }
 
 /**

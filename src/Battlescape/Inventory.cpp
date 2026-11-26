@@ -61,7 +61,8 @@ namespace OpenXcom
  * @param y Y position in pixels.
  * @param base Is the inventory being called from the basescape?
  */
-Inventory::Inventory(Game *game, int width, int height, int x, int y, bool base) : InteractiveSurface(width, height, x, y), _game(game), _selUnit(0), _selItem(0), _tu(true), _base(base), _mouseOverItem(0), _groundOffset(0), _animFrame(0)
+Inventory::Inventory(Game *game, int width, int height, int x, int y, bool base) : InteractiveSurface(width, height, x, y), _game(game), _selUnit(0), _selItem(0), _tu(true), _base(base), _mouseOverItem(0), _groundOffset(0), _animFrame(0),
+	_focusItem(0), _dropTargetsItem(0), _dropTarget(0), _focusArea{0, 0, 0, 0}, _focusFrame(0), _unloadButton(0)
 {
 	_twoHandedRed = _game->getMod()->getInterface("battlescape")->getElement("twoHandedRed")->color;
 	_twoHandedGreen = _game->getMod()->getInterface("battlescape")->getElement("twoHandedGreen")->color;
@@ -125,6 +126,7 @@ Inventory::~Inventory()
 	delete _warning;
 	delete _stackNumber;
 	delete _animTimer;
+	delete _focusFrame;
 }
 
 /**
@@ -466,6 +468,7 @@ void Inventory::drawItems()
 
 		stackLayer.blitNShade(_items, 0, 0);
 	}
+	syncControllerFocus();
 }
 
 /**
@@ -645,6 +648,10 @@ void Inventory::blit(SDL_Surface *surface)
 	_items->blitNShade(this, 0, 0);
 	_gridLabels->blitNShade(this, 0, 0);
 	_selection->blitNShade(this, _selection->getX(), _selection->getY());
+	if (_focusFrame != 0)
+	{
+		_focusFrame->blit(this->getSurface());
+	}
 	_warning->blit(this->getSurface());
 	Surface::blit(surface);
 }
@@ -1381,6 +1388,8 @@ bool Inventory::unload(bool quickUnload)
 	}
 
 	BattleActionCost cost { BA_NONE, _selUnit, _selItem };
+	const RuleInventory *ammoSlot = SecondFreeHand;
+	int ammoX = 0, ammoY = 0;
 	if (grenade)
 	{
 		cost.type = BA_UNPRIME;
@@ -1391,10 +1400,24 @@ bool Inventory::unload(bool quickUnload)
 		// 2. unload (= move the ammo to the second free hand)
 		cost.Time += toForAmmoUnload;
 
-		if (SecondFreeHand == nullptr)
+		if (ammoSlot == nullptr)
 		{
-			// 3. drop the ammo on the ground (if the second hand is not free)
-			cost.Time += FirstFreeHand->getCost(_inventorySlotGround);
+			// 3. put the ammo in the belt or the backpack, or else drop it on the ground (if the second hand is not free)
+			BattleItem *ammo = _selItem->getAmmoForSlot(slotForAmmoUnload);
+			for (const RuleInventory *slot : { _inventorySlotBelt, _inventorySlotBackPack })
+			{
+				if (slot && ammo->getRules()->canBePlacedIntoInventorySection(slot) && findFreePosition(slot, ammo, ammoX, ammoY))
+				{
+					ammoSlot = slot;
+					break;
+				}
+			}
+			if (ammoSlot == nullptr)
+			{
+				ammoSlot = _inventorySlotGround;
+				ammoX = ammoY = 0;
+			}
+			cost.Time += FirstFreeHand->getCost(ammoSlot);
 		}
 	}
 
@@ -1417,13 +1440,9 @@ bool Inventory::unload(bool quickUnload)
 		else
 		{
 			auto* oldAmmo = _selItem->setAmmoForSlot(slotForAmmoUnload, nullptr);
-			if (SecondFreeHand != nullptr)
+			moveItem(oldAmmo, ammoSlot, ammoX, ammoY); // 2. (+ 3.)
+			if (ammoSlot == _inventorySlotGround)
 			{
-				moveItem(oldAmmo, SecondFreeHand, 0, 0); // 2.
-			}
-			else
-			{
-				moveItem(oldAmmo, _inventorySlotGround, 0, 0); // 2. + 3.
 				arrangeGround();
 			}
 		}
@@ -1717,35 +1736,51 @@ bool Inventory::fitItem(const RuleInventory *newSlot, BattleItem *item, std::str
 		return false;
 	}
 
-	bool placed = false;
+	int x, y;
+	if (!findFreePosition(newSlot, item, x, y))
+	{
+		return false;
+	}
+	if (_tu && !_selUnit->spendTimeUnits(item->getMoveToCost(newSlot)))
+	{
+		warning = "STR_NOT_ENOUGH_TIME_UNITS";
+		return false;
+	}
+	moveItem(item, newSlot, x, y);
+	_game->getMod()->getSoundByDepth(_depth, Mod::ITEM_DROP)->play();
+	drawItems();
+	return true;
+}
+
+/**
+ * Finds the first position in a slot where an item fits,
+ * row by row from the top left.
+ * @param slot Inventory slot.
+ * @param item Item to fit.
+ * @param x Returns the slot X position.
+ * @param y Returns the slot Y position.
+ * @return True if the item fits anywhere.
+ */
+bool Inventory::findFreePosition(const RuleInventory *slot, BattleItem *item, int &x, int &y) const
+{
 	int maxSlotX = 0;
 	int maxSlotY = 0;
-	for (const auto& slotInfo : *newSlot->getSlots())
+	for (const auto& slotInfo : *slot->getSlots())
 	{
 		if (slotInfo.x > maxSlotX) maxSlotX = slotInfo.x;
 		if (slotInfo.y > maxSlotY) maxSlotY = slotInfo.y;
 	}
-	for (int y2 = 0; y2 <= maxSlotY && !placed; ++y2)
+	for (y = 0; y <= maxSlotY; ++y)
 	{
-		for (int x2 = 0; x2 <= maxSlotX && !placed; ++x2)
+		for (x = 0; x <= maxSlotX; ++x)
 		{
-			if (!overlapItems(_selUnit, item, newSlot, x2, y2) && newSlot->fitItemInSlot(item->getRules(), x2, y2))
+			if (!overlapItems(_selUnit, item, slot, x, y) && slot->fitItemInSlot(item->getRules(), x, y))
 			{
-				if (!_tu || _selUnit->spendTimeUnits(item->getMoveToCost(newSlot)))
-				{
-					placed = true;
-					moveItem(item, newSlot, x2, y2);
-					_game->getMod()->getSoundByDepth(_depth, Mod::ITEM_DROP)->play();
-					drawItems();
-				}
-				else
-				{
-					warning = "STR_NOT_ENOUGH_TIME_UNITS";
-				}
+				return true;
 			}
 		}
 	}
-	return placed;
+	return false;
 }
 
 /**
@@ -1829,6 +1864,359 @@ void Inventory::playSound(int sound)
 	{
 		_game->getMod()->getSoundByDepth(_depth, sound)->play();
 	}
+}
+
+
+/**
+ * Gets the items shown in the inventory, besides the held one,
+ * with one item for each stack on the ground.
+ * @return The items.
+ */
+std::vector<BattleItem*> Inventory::getShownItems() const
+{
+	std::vector<BattleItem*> items;
+	if (_selUnit == 0)
+	{
+		return items;
+	}
+	for (auto* item : *_selUnit->getInventory())
+	{
+		if (item != _selItem && item->getRules()->getInventoryWidth() > 0 && item->getSlot()->getType() != INV_GROUND)
+		{
+			items.push_back(item);
+		}
+	}
+	std::vector<std::pair<int, int>> stacks;
+	for (auto* item : *_selUnit->getTile()->getInventory())
+	{
+		std::pair<int, int> position(item->getSlotX(), item->getSlotY());
+		if (item != _selItem && item->getRules()->getInventoryWidth() > 0 && item->getRules()->getInventoryHeight() > 0 &&
+			position.first >= _groundOffset && position.first < _groundOffset + _groundSlotsX &&
+			std::find(stacks.begin(), stacks.end(), position) == stacks.end())
+		{
+			stacks.push_back(position);
+			items.push_back(item);
+		}
+	}
+	return items;
+}
+
+/**
+ * Gets the area an item is shown in: all of a hand, or the item's squares.
+ * @param item Pointer to the item.
+ * @return The area, relative to the inventory.
+ */
+SDL_Rect Inventory::getItemArea(const BattleItem *item) const
+{
+	const RuleInventory *slot = item->getSlot();
+	if (slot->getType() == INV_HAND)
+	{
+		return { slot->getX(), slot->getY(), RuleInventory::HAND_W * RuleInventory::SLOT_W, RuleInventory::HAND_H * RuleInventory::SLOT_H };
+	}
+	int x = item->getSlotX() - (slot->getType() == INV_GROUND ? _groundOffset : 0);
+	return { slot->getX() + x * RuleInventory::SLOT_W, slot->getY() + item->getSlotY() * RuleInventory::SLOT_H,
+		item->getRules()->getInventoryWidth() * RuleInventory::SLOT_W, item->getRules()->getInventoryHeight() * RuleInventory::SLOT_H };
+}
+
+/**
+ * Gets the area a place to put the held item covers.
+ * @param target The place.
+ * @return The area, relative to the inventory.
+ */
+SDL_Rect Inventory::getTargetArea(const ControllerTarget &target) const
+{
+	if (target.slot == 0)
+	{
+		return { _unloadButton->getX() - getX(), _unloadButton->getY() - getY(), _unloadButton->getWidth(), _unloadButton->getHeight() };
+	}
+	if (target.weapon)
+	{
+		return getItemArea(target.weapon);
+	}
+	if (target.slot->getType() == INV_HAND)
+	{
+		return { target.slot->getX(), target.slot->getY(), RuleInventory::HAND_W * RuleInventory::SLOT_W, RuleInventory::HAND_H * RuleInventory::SLOT_H };
+	}
+	int x = target.x - (target.slot->getType() == INV_GROUND ? _groundOffset : 0);
+	return { target.slot->getX() + x * RuleInventory::SLOT_W, target.slot->getY() + target.y * RuleInventory::SLOT_H,
+		_selItem->getRules()->getInventoryWidth() * RuleInventory::SLOT_W, _selItem->getRules()->getInventoryHeight() * RuleInventory::SLOT_H };
+}
+
+/**
+ * Finds the places the controller can put the held item, from left to right:
+ * where it came from, the first free position in each other slot that takes it,
+ * the weapons it loads, and for a loaded weapon, the Unload button.
+ * The focus starts where the item came from.
+ */
+void Inventory::findDropTargets()
+{
+	_dropTargets.clear();
+	const RuleItem *rules = _selItem->getRules();
+	for (const auto& pair : *_game->getMod()->getInventories())
+	{
+		const RuleInventory *slot = pair.second;
+		ControllerTarget target = { slot, 0, 0, 0 };
+		if (slot == _selItem->getSlot())
+		{
+			target.x = _selItem->getSlotX();
+			target.y = _selItem->getSlotY();
+		}
+		else if (!rules->canBePlacedIntoInventorySection(slot))
+		{
+			continue;
+		}
+		else if (slot->getType() == INV_GROUND)
+		{
+			// The first free position in the ground's visible part
+			bool found = false;
+			for (int x = 0; x <= _groundSlotsX - rules->getInventoryWidth() && !found; ++x)
+			{
+				for (int y = 0; y <= _groundSlotsY - rules->getInventoryHeight() && !found; ++y)
+				{
+					found = !overlapItems(_selUnit, _selItem, slot, _groundOffset + x, y);
+					target.x = _groundOffset + x;
+					target.y = y;
+				}
+			}
+			if (!found)
+			{
+				continue;
+			}
+		}
+		else if (!findFreePosition(slot, _selItem, target.x, target.y))
+		{
+			continue;
+		}
+		_dropTargets.push_back(target);
+	}
+	for (auto* item : getShownItems())
+	{
+		int ammoSlot = item->isWeaponWithAmmo() ? item->getRules()->getSlotForAmmo(rules) : -1;
+		if (ammoSlot != -1 && item->getAmmoForSlot(ammoSlot) == 0)
+		{
+			_dropTargets.push_back({ item->getSlot(), item->getSlotX(), item->getSlotY(), item });
+		}
+	}
+	if (_unloadButton && (rules->getBattleType() == BT_FIREARM || rules->getBattleType() == BT_MELEE))
+	{
+		for (int slot = 0; slot < RuleItem::AmmoSlotMax; ++slot)
+		{
+			if (_selItem->needsAmmoForSlot(slot) && _selItem->getAmmoForSlot(slot))
+			{
+				_dropTargets.push_back({ 0, 0, 0, 0 });
+				break;
+			}
+		}
+	}
+
+	std::stable_sort(_dropTargets.begin(), _dropTargets.end(), [this](const ControllerTarget &a, const ControllerTarget &b)
+	{
+		SDL_Rect areaA = getTargetArea(a), areaB = getTargetArea(b);
+		return std::make_pair(areaA.x + areaA.w / 2, areaA.y + areaA.h / 2) < std::make_pair(areaB.x + areaB.w / 2, areaB.y + areaB.h / 2);
+	});
+	_dropTarget = 0;
+	for (size_t i = 0; i < _dropTargets.size(); ++i)
+	{
+		if (_dropTargets[i].slot == _selItem->getSlot() && !_dropTargets[i].weapon)
+		{
+			_dropTarget = i;
+		}
+	}
+}
+
+/**
+ * Keeps the controller focus up to date as the inventory changes: on a shown
+ * item, or with an item held, on a place to put it. A dropped item keeps the
+ * focus, or the weapon it was loaded into does.
+ */
+void Inventory::syncControllerFocus()
+{
+	if (_selItem != _dropTargetsItem)
+	{
+		BattleItem *dropped = _dropTargetsItem;
+		_dropTargetsItem = _selItem;
+		if (_selItem)
+		{
+			findDropTargets();
+		}
+		else
+		{
+			_focusItem = dropped;
+			auto shown = getShownItems();
+			if (std::find(shown.begin(), shown.end(), dropped) == shown.end() && _dropTarget < _dropTargets.size())
+			{
+				_focusItem = _dropTargets[_dropTarget].weapon;
+			}
+			_dropTargets.clear();
+		}
+	}
+
+	SDL_Rect area = { 0, 0, 0, 0 };
+	if (_selItem)
+	{
+		if (_dropTarget < _dropTargets.size())
+		{
+			area = getTargetArea(_dropTargets[_dropTarget]);
+		}
+	}
+	else
+	{
+		auto shown = getShownItems();
+		if (std::find(shown.begin(), shown.end(), _focusItem) == shown.end())
+		{
+			// The item is gone: take the one nearest to where the focus was
+			_focusItem = 0;
+			int best = 0;
+			for (auto* item : shown)
+			{
+				SDL_Rect itemArea = getItemArea(item);
+				int dx = (itemArea.x + itemArea.w / 2) - (_focusArea.x + _focusArea.w / 2);
+				int dy = (itemArea.y + itemArea.h / 2) - (_focusArea.y + _focusArea.h / 2);
+				if (!_focusItem || dx * dx + dy * dy < best)
+				{
+					_focusItem = item;
+					best = dx * dx + dy * dy;
+				}
+			}
+		}
+		if (_focusItem)
+		{
+			area = getItemArea(_focusItem);
+		}
+	}
+
+	if (area.x != _focusArea.x || area.y != _focusArea.y || area.w != _focusArea.w || area.h != _focusArea.h || (_focusFrame != 0) != (_controllerFocus && area.w > 0))
+	{
+		_focusArea = area;
+		delete _focusFrame;
+		_focusFrame = (_controllerFocus && area.w > 0) ? createFocusFrame(area.x, area.y, area.w, area.h, FOCUS_COLOR) : 0;
+	}
+}
+
+/**
+ * Moves the controller focus to the nearest shown item in a direction,
+ * preferring items in line with the current one. Past the last item on
+ * the ground, it moves on to the ground's next or previous part.
+ * @param dx Horizontal direction.
+ * @param dy Vertical direction.
+ * @return True if the focus moved.
+ */
+bool Inventory::moveFocusToItem(int dx, int dy)
+{
+	int fromX = _focusArea.x + _focusArea.w / 2, fromY = _focusArea.y + _focusArea.h / 2;
+	BattleItem *next = 0;
+	int best = 0;
+	for (auto* item : getShownItems())
+	{
+		SDL_Rect area = getItemArea(item);
+		int ahead = ((area.x + area.w / 2) - fromX) * dx + ((area.y + area.h / 2) - fromY) * dy;
+		int aside = std::abs(((area.x + area.w / 2) - fromX) * dy) + std::abs(((area.y + area.h / 2) - fromY) * dx);
+		if (item != _focusItem && ahead > 0 && (!next || ahead + 2 * aside < best))
+		{
+			next = item;
+			best = ahead + 2 * aside;
+		}
+	}
+	if (!next && dx != 0 && _focusItem && _focusItem->getSlot()->getType() == INV_GROUND)
+	{
+		bool more = dx > 0 ? _xMax > _groundOffset + _groundSlotsX : _groundOffset > 0;
+		if (more)
+		{
+			arrangeGround(dx);
+			// Start from the edge the focus came from
+			_focusArea.x = dx > 0 ? -RuleInventory::SLOT_W : getWidth();
+			_focusItem = 0;
+			syncControllerFocus();
+			return true;
+		}
+	}
+	if (!next)
+	{
+		return false;
+	}
+	_focusItem = next;
+	syncControllerFocus();
+	return true;
+}
+
+/**
+ * Checks if the inventory can take the controller focus,
+ * which it can while it shows a unit.
+ * @return Is it focusable?
+ */
+bool Inventory::isControllerFocusable() const
+{
+	return _selUnit != 0;
+}
+
+/**
+ * Shows or hides the controller focus, as an outline around the item
+ * it's on, or the place it would put the held item.
+ * @param focus Does it have the controller focus?
+ */
+void Inventory::setControllerFocus(bool focus)
+{
+	InteractiveSurface::setControllerFocus(focus);
+	syncControllerFocus();
+}
+
+/**
+ * Moves the controller focus: to the nearest item in a direction, or
+ * with an item held, left and right through the places to put it.
+ * @param dx Horizontal direction.
+ * @param dy Vertical direction.
+ * @return True if the focus moved.
+ */
+bool Inventory::moveControllerFocusWithin(int dx, int dy)
+{
+	if (!_selItem)
+	{
+		return moveFocusToItem(dx, dy);
+	}
+	if (dx == 0 || _dropTargets.empty())
+	{
+		return false;
+	}
+	_dropTarget = (_dropTarget + _dropTargets.size() + dx) % _dropTargets.size();
+	syncControllerFocus();
+	return true;
+}
+
+/**
+ * Gets where the controller clicks: the middle of the item it's on, or
+ * where the held item goes, so its top left square lands on the place,
+ * or on the weapon it loads.
+ * @param x Returns the X position on the screen.
+ * @param y Returns the Y position on the screen.
+ */
+void Inventory::getControllerClickPoint(int &x, int &y) const
+{
+	x = getX() + _focusArea.x + _focusArea.w / 2;
+	y = getY() + _focusArea.y + _focusArea.h / 2;
+	if (_selItem && _dropTarget < _dropTargets.size())
+	{
+		const ControllerTarget &target = _dropTargets[_dropTarget];
+		if (target.slot && target.slot->getType() != INV_HAND && (!target.weapon || target.weapon->getSlot()->getType() != INV_HAND))
+		{
+			x = getX() + _focusArea.x + _selItem->getRules()->getInventoryWidth() * RuleInventory::SLOT_W / 2;
+			y = getY() + _focusArea.y + _selItem->getRules()->getInventoryHeight() * RuleInventory::SLOT_H / 2;
+		}
+	}
+}
+
+/**
+ * Gets the mouse button a controller button clicks the inventory with:
+ * with an item held, Circle right-clicks to put it back where it was.
+ * @param button Controller button.
+ * @return Mouse button, 0 for none.
+ */
+Uint8 Inventory::getControllerClick(SDL_GamepadButton button) const
+{
+	if (button == SDL_GAMEPAD_BUTTON_EAST && _selItem)
+	{
+		return SDL_BUTTON_RIGHT;
+	}
+	return InteractiveSurface::getControllerClick(button);
 }
 
 }

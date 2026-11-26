@@ -2014,6 +2014,54 @@ void BattlescapeGame::primaryAction(Position pos)
 }
 
 /**
+ * Shows the path the selected unit would walk to a position, as the first
+ * click of a move does with path preview on, so the next click there walks.
+ * @param pos Position on the map.
+ */
+void BattlescapeGame::previewMove(Position pos)
+{
+	if (Options::battleNewPreviewPath == PATH_NONE || _currentAction.targeting || !playableUnitSelected() || isBusy())
+	{
+		return;
+	}
+	Pathfinding *pathfinding = _save->getPathfinding();
+	pathfinding->removePreview();
+	_currentAction.target = pos;
+	pathfinding->calculate(_currentAction.actor, pos, BAM_NORMAL);
+	pathfinding->previewPath();
+}
+
+/**
+ * Gets how far a unit can move into each tile this turn, with the rules
+ * of the path preview: standing up comes first, and without a reserved
+ * action, time units are kept for an auto shot.
+ * @param unit Pointer to the unit.
+ * @return The reach of each tile, by tile index.
+ */
+std::vector<Uint8> BattlescapeGame::getMovementArea(BattleUnit *unit)
+{
+	std::vector<Uint8> area(_save->getMapSizeXYZ(), REACH_NONE);
+	BattleActionCost standUp;
+	standUp.Time = unit->isKneeled() ? unit->getKneelUpCost() : 0;
+	bool switchBack = false;
+	if (getReservedAction() == BA_NONE)
+	{
+		switchBack = true;
+		setTUReserved(BA_AUTOSHOT);
+	}
+	for (const auto& reachable : _save->getPathfinding()->findReachableCosts(unit, standUp))
+	{
+		bool reserve = checkReservedTU(unit, standUp.Time + reachable.second.time, reachable.second.energy, true);
+		area[reachable.first] = reserve ? REACH_MOVE_AND_RESERVE : REACH_MOVE;
+	}
+	if (switchBack)
+	{
+		setTUReserved(BA_NONE);
+	}
+	return area;
+}
+
+/**
  * Activates secondary action (right click).
  * @param pos Position on the map.
  */
