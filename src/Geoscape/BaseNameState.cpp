@@ -25,6 +25,9 @@
 #include "../Interface/TextEdit.h"
 #include "../Interface/TextButton.h"
 #include "../Savegame/Base.h"
+#include "../Savegame/Region.h"
+#include "../Savegame/SavedGame.h"
+#include "../Mod/RuleRegion.h"
 #include "../Basescape/PlaceLiftState.h"
 #include "../Engine/Options.h"
 #include "../Engine/RNG.h"
@@ -94,6 +97,16 @@ BaseNameState::BaseNameState(Base *base, Globe *globe, bool first, bool fixedLoc
 		}
 		_edtName->setText(ss.str());
 		_btnOk->setVisible(true);
+	}
+	else
+	{
+		// Suggest the region's name, so the base can be named without typing
+		Region *region = _game->getSavedGame()->locateRegion(*_base);
+		if (region)
+		{
+			_edtName->setText(tr(region->getRules()->getType()));
+			_btnOk->setVisible(true);
+		}
 	}
 
 	_edtName->setBig();
