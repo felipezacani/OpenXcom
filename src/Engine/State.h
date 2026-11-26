@@ -29,6 +29,7 @@ namespace OpenXcom
 class Game;
 class Surface;
 class InteractiveSurface;
+class TextList;
 class Window;
 class Action;
 class SavedBattleGame;
@@ -119,6 +120,8 @@ public:
 	virtual bool usesControllerFocus() const;
 	/// Checks if the state uses the controller's right stick its own way.
 	virtual bool handlesRightStick() const;
+	/// Gets the list the controller's left stick scrolls.
+	TextList *getControllerScrollList() const;
 	/// Checks if the controller's left stick moves the focus, like the D-pad.
 	virtual bool movesFocusWithLeftStick() const { return true; }
 	/// Checks if the controller's shoulder buttons cycle the focus between buttons.

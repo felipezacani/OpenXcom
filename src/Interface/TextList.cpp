@@ -1380,6 +1380,37 @@ bool TextList::hasArrows() const
 }
 
 /**
+ * Checks if the list has more rows than fit and can scroll
+ * through them, which is when it shows its scrollbar.
+ * @return True if it can scroll.
+ */
+bool TextList::canScroll() const
+{
+	return _scrolling && _visible && !_hidden && _rows.size() > _visibleRows;
+}
+
+/**
+ * Scrolls the list by some rows for the controller's right stick.
+ * With the controller focus, the selected row stays on screen.
+ * @param rows Rows to scroll, negative to scroll up.
+ */
+void TextList::scrollWithController(int rows)
+{
+	if (rows < 0)
+	{
+		scrollUp(false, false, -rows);
+	}
+	else
+	{
+		scrollDown(false, false, rows);
+	}
+	if (_controllerFocus)
+	{
+		setControllerFocus(true);
+	}
+}
+
+/**
  * Checks if the list can take the controller focus,
  * which it can if it has rows to select.
  * @return Is it focusable?

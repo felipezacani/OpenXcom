@@ -31,6 +31,7 @@
 #include "Logger.h"
 #include "../Interface/Cursor.h"
 #include "../Interface/FpsCounter.h"
+#include "../Interface/TextList.h"
 #include "../Mod/Mod.h"
 #include "../Savegame/SavedGame.h"
 #include "../Savegame/SavedBattleGame.h"
@@ -61,6 +62,8 @@ const Sint16 STICK_THRESHOLD = SDL_JOYSTICK_AXIS_MAX / 2;
 const float STICK_DEAD_ZONE = 0.2f;
 // How fast the right stick moves the cursor when pushed all the way, in screen pixels per second
 const float CURSOR_SPEED = 240.0f;
+// How fast the left stick scrolls lists when pushed all the way, in rows per second
+const float LIST_SCROLL_SPEED = 20.0f;
 // When the focus starts and keeps moving while a direction is held, in ms
 const Uint64 FOCUS_REPEAT_DELAY = 400;
 const Uint64 FOCUS_REPEAT_INTERVAL = 120;
@@ -73,7 +76,7 @@ const Uint64 FOCUS_REPEAT_INTERVAL = 120;
  * @param title Title of the game window.
  */
 Game::Game(const std::string &title) : _screen(0), _cursor(0), _lang(0), _save(0), _mod(0), _quit(false), _init(false), _update(false),  _mouseActive(true), _controllerActive(false), _controllerFocusShown(false),
-	_heldX(0), _heldY(0), _stickX(0), _stickY(0), _nextFocusRepeat(0), _lastCursorMove(0), _timeUntilNextFrame(0),
+	_heldX(0), _heldY(0), _stickX(0), _stickY(0), _nextFocusRepeat(0), _lastCursorMove(0), _lastListScroll(0), _stickScroll(0), _timeUntilNextFrame(0),
 	_ctrl(false), _alt(false), _shift(false), _rmb(false), _mmb(false), _scrollStep(1)
 {
 	Options::reload = false;
@@ -344,6 +347,7 @@ void Game::run()
 			updateControllerFocus();
 		}
 		moveCursorWithStick();
+		scrollListWithStick();
 		// Follow the states starting or stopping to use the focus on their own, like dogfights
 		if (isControllerFocusShown() != _controllerFocusShown)
 		{
@@ -606,7 +610,8 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 			// Follow whichever axis is pushed further, once it's pushed far enough
 			SDL_Gamepad *gamepad = SDL_GetGamepadFromID(event.gaxis.which);
 			int x = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX);
-			int y = SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY);
+			// Up and down scroll a list that can scroll, so only left and right move the focus
+			int y = _states.back()->getControllerScrollList() ? 0 : SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTY);
 			int dx = 0, dy = 0;
 			if (std::max(std::abs(x), std::abs(y)) >= STICK_THRESHOLD)
 			{
@@ -710,6 +715,36 @@ void Game::moveCursorWithStick()
 	int width, height;
 	SDL_GetWindowSize(_screen->getWindow(), &width, &height);
 	SDL_WarpMouseInWindow(_screen->getWindow(), std::clamp(mouseX, 0.0f, width - 1.0f), std::clamp(mouseY, 0.0f, height - 1.0f));
+}
+
+/**
+ * Scrolls the state's list that can scroll with the left stick, faster
+ * the further it's pushed up or down, on states where the stick moves
+ * the controller focus. With the focus on the list, its row follows.
+ */
+void Game::scrollListWithStick()
+{
+	Uint64 now = SDL_GetTicks();
+	float seconds = std::min((now - _lastListScroll) / 1000.0f, 0.1f);
+	_lastListScroll = now;
+
+	State *state = _states.back();
+	float y = getGamepadAxis(SDL_GAMEPAD_AXIS_LEFTY);
+	TextList *list = (state->usesControllerFocus() && state->movesFocusWithLeftStick()) ? state->getControllerScrollList() : 0;
+	if (y == 0 || !list)
+	{
+		_stickScroll = 0;
+		return;
+	}
+	// Squared, for finer control when barely pushed, keeping the part of a row left over for the next frames
+	_stickScroll += y * std::abs(y) * LIST_SCROLL_SPEED * seconds;
+	int rows = (int)_stickScroll;
+	_stickScroll -= rows;
+	if (rows != 0)
+	{
+		list->scrollWithController(rows);
+		hoverControllerFocus();
+	}
 }
 
 /**

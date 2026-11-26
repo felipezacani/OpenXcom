@@ -461,6 +461,30 @@ bool State::handlesRightStick() const
 }
 
 /**
+ * Gets the list the controller's left stick scrolls by going up and down,
+ * instead of moving the focus: the one with the controller focus if it
+ * can scroll, or else the first one that can.
+ * @return Pointer to the list, or 0 if none can scroll.
+ */
+TextList *State::getControllerScrollList() const
+{
+	TextList *focus = dynamic_cast<TextList*>(getControllerFocus());
+	if (focus && focus->canScroll())
+	{
+		return focus;
+	}
+	for (auto* candidate : getControllerFocusCandidates())
+	{
+		TextList *list = dynamic_cast<TextList*>(candidate);
+		if (list && list->canScroll())
+		{
+			return list;
+		}
+	}
+	return 0;
+}
+
+/**
  * Gets the mouse button a controller button clicks at the cursor with,
  * while the cursor is in use. By default only the South button clicks.
  * @param button Controller button.
@@ -474,18 +498,26 @@ Uint8 State::getCursorClick(SDL_GamepadButton button) const
 /**
  * Gets the controller buttons and what they do on this state,
  * for the controller help. By default, moving between buttons and
- * jumping to them, and the arrows of lists that have them.
+ * jumping to them, scrolling lists that can scroll, and the arrows
+ * of lists that have them.
  * @return Pairs of button and action string IDs.
  */
 ControllerHelp State::getControllerHelp() const
 {
-	ControllerHelp help = {
-		{ "STR_CONTROLLER_DPAD_LEFT_STICK", "STR_CONTROLLER_MOVE_FOCUS" },
-		{ "STR_CONTROLLER_L1_R1", "STR_CONTROLLER_BAR_BUTTONS" },
-		{ "STR_CONTROLLER_RIGHT_STICK", "STR_CONTROLLER_MOVE_CURSOR" },
-		{ "STR_CONTROLLER_CROSS", "STR_CONTROLLER_CLICK" },
-		{ "STR_CONTROLLER_CIRCLE", "STR_CONTROLLER_BACK" },
-	};
+	ControllerHelp help;
+	if (getControllerScrollList())
+	{
+		help.push_back({ "STR_CONTROLLER_DPAD", "STR_CONTROLLER_MOVE_FOCUS" });
+		help.push_back({ "STR_CONTROLLER_LEFT_STICK_UP_DOWN", "STR_CONTROLLER_SCROLL_LIST" });
+	}
+	else
+	{
+		help.push_back({ "STR_CONTROLLER_DPAD_LEFT_STICK", "STR_CONTROLLER_MOVE_FOCUS" });
+	}
+	help.push_back({ "STR_CONTROLLER_L1_R1", "STR_CONTROLLER_BAR_BUTTONS" });
+	help.push_back({ "STR_CONTROLLER_RIGHT_STICK", "STR_CONTROLLER_MOVE_CURSOR" });
+	help.push_back({ "STR_CONTROLLER_CROSS", "STR_CONTROLLER_CLICK" });
+	help.push_back({ "STR_CONTROLLER_CIRCLE", "STR_CONTROLLER_BACK" });
 	for (auto* surface : _surfaces)
 	{
 		TextList *list = dynamic_cast<TextList*>(surface);

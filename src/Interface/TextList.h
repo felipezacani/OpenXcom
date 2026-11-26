@@ -82,6 +82,10 @@ public:
 	int getArrowsLeftEdge();
 	/// Checks if the rows have arrow buttons.
 	bool hasArrows() const;
+	/// Checks if the list has more rows than fit and can scroll through them.
+	bool canScroll() const;
+	/// Scrolls the list for the controller, keeping its focus on screen.
+	void scrollWithController(int rows);
 	/// Gets the arrowsRightEdge.
 	int getArrowsRightEdge();
 	/// Unpresses the surface.

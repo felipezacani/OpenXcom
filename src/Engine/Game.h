@@ -55,7 +55,8 @@ private:
 	FpsCounter *_fpsCounter;
 	bool _mouseActive, _controllerActive, _controllerFocusShown;
 	int _heldX, _heldY, _stickX, _stickY;
-	Uint64 _nextFocusRepeat, _lastCursorMove;
+	Uint64 _nextFocusRepeat, _lastCursorMove, _lastListScroll;
+	float _stickScroll;
 	unsigned int _timeOfLastFrame;
 	int _timeUntilNextFrame;
 	bool _ctrl, _alt, _shift, _rmb, _mmb;
@@ -71,6 +72,8 @@ private:
 	void updateControllerFocus();
 	/// Moves the mouse cursor with the right stick.
 	void moveCursorWithStick();
+	/// Scrolls the state's list with the left stick.
+	void scrollListWithStick();
 	/// Moves the controller focus and keeps moving it while the direction is held.
 	void holdControllerDirection(int dx, int dy);
 	/// Clicks the element with the controller focus, or under the cursor.
