@@ -47,6 +47,8 @@ public:
 	Position getPosition() const;
 	/// Gets the current frame.
 	int getCurrentFrame() const;
+	/// Gets how far the animation has played.
+	float getProgress() const;
 	/// Checks if this is a real explosion.
 	bool isBig() const;
 	/// Checks if this is a melee or psi hit.

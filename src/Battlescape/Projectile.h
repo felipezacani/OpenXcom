@@ -80,6 +80,8 @@ public:
 	int getParticle(int i) const;
 	/// Gets the item.
 	BattleItem *getItem() const;
+	/// Gets the ammo that was fired.
+	const BattleItem *getAmmo() const { return _ammo; }
 	/// Skips the bullet flight.
 	void skipTrajectory();
 	/// Gets the Position of origin for the projectile.

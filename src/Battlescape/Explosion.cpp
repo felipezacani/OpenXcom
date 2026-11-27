@@ -106,6 +106,17 @@ int Explosion::getCurrentFrame() const
 }
 
 /**
+ * Gets how far the animation has played.
+ * @return From 0 at the start to 1 at the end.
+ */
+float Explosion::getProgress() const
+{
+	if (_frameDelay > 0 || _frames <= 0)
+		return 0;
+	return (float)(_currentFrame - _startFrame) / _frames;
+}
+
+/**
  * Returns flag to indicate if it is a bullet hit (false), or a real explosion (true).
  * @return True if it is a real explosion, false if it is a bullet hit.
  */

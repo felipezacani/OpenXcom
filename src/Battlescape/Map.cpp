@@ -106,7 +106,7 @@ namespace OpenXcom
  */
 Map::Map(Game *game, int width, int height, int x, int y, int visibleMapHeight) : InteractiveSurface(width, height, x, y),
 	_game(game), _isTFTD(false), _arrow(0), _anyIndicator(false), _isAltPressed(false), _isCtrlPressed(false),
-	_selectorX(0), _selectorY(0), _mouseX(0), _mouseY(0), _cursorType(CT_NORMAL), _cursorHidden(false), _cursorSize(1), _animFrame(0),
+	_selectorX(0), _selectorY(0), _mouseX(0), _mouseY(0), _flashLightOn(false), _cursorType(CT_NORMAL), _cursorHidden(false), _cursorSize(1), _animFrame(0),
 	_projectile(0), _followProjectile(true), _projectileInFOV(false), _explosionInFOV(false), _launch(false), _visibleMapHeight(visibleMapHeight),
 	_unitDying(false), _smoothingEngaged(false), _flashScreen(false), _bgColor(15), _projectileSet(0), _showObstacles(false), _showInfoOnCursor(false)
 {
@@ -508,6 +508,129 @@ float Map::getFireFlicker(Tile* tile, int shade) const
 		return 0;
 	}
 	return std::min(FIRE_FLICKER_SHADE * getFlicker(*closest, _animFrame), (float)(fireLight - otherLight));
+}
+
+/**
+ * Checks if walls that stop line of sight stand in the way between two tiles on the same level.
+ * @param from Tile the light comes from.
+ * @param to Tile the light goes to.
+ * @return True if the light can't get through.
+ */
+bool Map::isLightBlocked(Position from, Position to)
+{
+	// a west wall lies between a tile and its neighbour at x - 1, a north wall between it and its neighbour at y - 1
+	auto wallBetween = [&](Position a, Position b)
+	{
+		const bool alongX = a.x != b.x;
+		Tile* t = _save->getTile(alongX ? (a.x > b.x ? a : b) : (a.y > b.y ? a : b));
+		MapData* wall = t ? t->getMapData(alongX ? O_WESTWALL : O_NORTHWALL) : nullptr;
+		return wall && wall->getBlock(DT_NONE) > 0;
+	};
+
+	const Position diff = to - from;
+	const int steps = std::max(std::abs(diff.x), std::abs(diff.y));
+	Position last = from;
+	for (int i = 1; i <= steps; ++i)
+	{
+		const Position next = from + Position((int)Round((float)diff.x * i / steps), (int)Round((float)diff.y * i / steps), 0);
+		if (next.x != last.x && next.y != last.y)
+		{
+			// diagonal step: blocked only if both ways around the corner are
+			const Position cornerX(next.x, last.y, last.z);
+			const Position cornerY(last.x, next.y, last.z);
+			if ((wallBetween(last, cornerX) || wallBetween(cornerX, next)) && (wallBetween(last, cornerY) || wallBetween(cornerY, next)))
+			{
+				return true;
+			}
+		}
+		else if (wallBetween(last, next))
+		{
+			return true;
+		}
+		last = next;
+	}
+	return false;
+}
+
+/**
+ * Adds the brief light of a muzzle flash, energy bolt or explosion to the tiles around it on its level.
+ * @param voxel Position of the light, in voxel space.
+ * @param power Light at the source; it drops by one per tile of distance.
+ */
+void Map::addFlashLight(Position voxel, int power)
+{
+	const Position center = voxel.toTile();
+	if (power <= 0 || !_save->getTile(center))
+	{
+		return;
+	}
+	_flashLight.resize(_save->getMapSizeXYZ());
+
+	for (int y = center.y - power; y <= center.y + power; ++y)
+	{
+		for (int x = center.x - power; x <= center.x + power; ++x)
+		{
+			const Position pos(x, y, center.z);
+			if (!_save->getTile(pos))
+			{
+				continue;
+			}
+			const float dx = x + 0.5f - (float)voxel.x / Position::TileXY;
+			const float dy = y + 0.5f - (float)voxel.y / Position::TileXY;
+			const int light = power - (int)Round(std::sqrt(dx * dx + dy * dy));
+			Uint8& current = _flashLight[_save->getTileIndex(pos)];
+			if (light > current && !isLightBlocked(center, pos))
+			{
+				current = light;
+				_flashLightOn = true;
+			}
+		}
+	}
+}
+
+/**
+ * Works out the brief light that muzzle flashes, laser and plasma bolts and explosions cast this frame.
+ * Only those the player can see light anything up, so hidden shots aren't given away.
+ * This is only for drawing: the light used for spotting units doesn't change.
+ */
+void Map::updateFlashLight()
+{
+	if (_flashLightOn)
+	{
+		std::fill(_flashLight.begin(), _flashLight.end(), 0);
+		_flashLightOn = false;
+	}
+	if (_projectile && !_projectile->getItem())
+	{
+		// muzzle flash, fading as the shot gets away from the shooter
+		const Position origin = _projectile->getOrigin();
+		const Tile* originTile = _save->getTile(origin);
+		if (_save->getSide() == FACTION_PLAYER || _save->getDebugMode() || (originTile && originTile->getVisible()))
+		{
+			const float fade = 1 - _projectile->getDistance() / (MUZZLE_FLASH_TILES * Position::TileXY);
+			addFlashLight(origin.toVoxel() + Position(Position::TileXY / 2, Position::TileXY / 2, 0), (int)Round(MUZZLE_FLASH_LIGHT * fade));
+		}
+
+		// laser and plasma bolts glow along the way
+		const BattleItem* ammo = _projectile->getAmmo();
+		const ItemDamageType type = ammo ? ammo->getRules()->getDamageType()->ResistType : DT_NONE;
+		if (_projectileInFOV && (type == DT_LASER || type == DT_PLASMA))
+		{
+			addFlashLight(_projectile->getPosition(0), ENERGY_BOLT_LIGHT);
+		}
+	}
+	if (_explosionInFOV)
+	{
+		for (const auto* explosion : _explosions)
+		{
+			// bullet hits and melee or psi hits don't light anything
+			if (explosion->getCurrentFrame() < 0 || !explosion->isBig())
+			{
+				continue;
+			}
+			addFlashLight(explosion->getPosition(), (int)Round(EXPLOSION_FLASH_LIGHT * (1 - explosion->getProgress())));
+		}
+	}
 }
 
 /**
@@ -1087,6 +1210,8 @@ void Map::drawTerrain(Surface *surface)
 	{
 		movingUnitPosition = movingUnit->getPosition();
 	}
+
+	updateFlashLight();
 
 	// burning tiles, for the flicker of their light
 	_fires.clear();
@@ -2147,7 +2272,7 @@ void Map::persistToggles()
  * @param original tile/item/unit shade
  */
 
-int Map::reShade(Tile *tile) const
+int Map::getNightVisionShade(Tile *tile) const
 {
 	// when modders just don't know where to stop...
 	if (_debugVisionMode > 0)
@@ -2187,6 +2312,18 @@ int Map::reShade(Tile *tile) const
 
 	// hybrid night vision (global)
 	return std::min(+NIGHT_VISION_MAX_SHADE, tile->getShade());
+}
+
+/**
+ * Gets the shade a tile is drawn with: night vision and fading, plus the brief light of shots and explosions.
+ * Flash light adds to the tile's shade instead of replacing it, so it also shows through night vision.
+ * @param tile Tile to shade.
+ * @return Shade, 0 being the brightest.
+ */
+int Map::reShade(Tile *tile) const
+{
+	const int flash = _flashLightOn ? _flashLight[_save->getTileIndex(tile->getPosition())] : 0;
+	return std::max(0, getNightVisionShade(tile) - flash);
 }
 
 int Map::reShadeMinimap(int maxShade) const

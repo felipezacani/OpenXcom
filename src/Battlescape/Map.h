@@ -65,6 +65,10 @@ private:
 	static const int NIGHT_VISION_SHADE = 4;
 	static const int NIGHT_VISION_MAX_SHADE = 8;
 	static constexpr float FIRE_FLICKER_SHADE = 1.5f;
+	static const int MUZZLE_FLASH_LIGHT = 8;
+	static const int MUZZLE_FLASH_TILES = 4;
+	static const int ENERGY_BOLT_LIGHT = 6;
+	static const int EXPLOSION_FLASH_LIGHT = 12;
 	static const int BULLET_SPRITES = 35;
 	Timer *_scrollMouseTimer, *_scrollKeyTimer, *_obstacleTimer;
 	Timer *_fadeTimer;
@@ -84,6 +88,8 @@ private:
 	std::vector<Uint8> _movementArea;
 	std::vector<Uint8> _shadeMap;
 	std::vector<Position> _fires;
+	std::vector<Uint8> _flashLight;
+	bool _flashLightOn;
 	CursorType _cursorType;
 	bool _cursorHidden;
 	int _cursorSize;
@@ -114,6 +120,9 @@ private:
 	int getTerrainLevel(const Position& pos, int size) const;
 	int getWallShade(TilePart part, Tile* tileFrot);
 	float getFireFlicker(Tile* tile, int shade) const;
+	bool isLightBlocked(Position from, Position to);
+	void addFlashLight(Position voxel, int power);
+	void updateFlashLight();
 	bool getNeighbourShades(Tile* tile, int tileShade, float (&shades)[3][3]);
 	int _iconHeight, _iconWidth, _messageColor;
 	int _hostileBarColor, _neutralBarColor, _borderBarColor;
@@ -222,6 +231,8 @@ public:
 	/// Check if the screen is flashing this.
 	bool getBlastFlash() const;
 	/// Modify shade for fading
+	int getNightVisionShade(Tile *tile) const;
+	/// Gets the shade a tile is drawn with.
 	int reShade(Tile *tile) const;
 	int reShadeMinimap(int maxShade) const;
 	/// toggle the night-vision mode
