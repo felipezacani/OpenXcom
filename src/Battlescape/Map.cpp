@@ -438,20 +438,100 @@ int Map::getWallShade(TilePart part, Tile* tileFrot)
 }
 
 /**
+ * Gets a fire's flicker for an animation frame: a random value from 0 to 1 that changes smoothly over time.
+ * Uses its own hash instead of the game's random generator, since this is only for drawing.
+ * @param fire Position of the burning tile.
+ * @param frame Animation frame.
+ * @return Flicker amount.
+ */
+static float getFlicker(Position fire, int frame)
+{
+	auto noise = [&](int key)
+	{
+		Uint32 h = (Uint32)fire.x * 73856093u ^ (Uint32)fire.y * 19349663u ^ (Uint32)fire.z * 83492791u ^ (Uint32)key * 2654435761u;
+		h ^= h >> 13;
+		h *= 0x5bd1e995u;
+		h ^= h >> 15;
+		return (h & 0xFFFF) / 65535.0f;
+	};
+	const int key = frame / 2;
+	const float t = (frame % 2) / 2.0f;
+	return noise(key) * (1 - t) + noise(key + 1) * t;
+}
+
+/**
+ * Gets how much darker the fire light on a tile is drawn this frame, to make it flicker.
+ * Only light that could have come from a burning tile flickers, and never below the tile's other light.
+ * This is only for drawing: the light used for spotting units doesn't change.
+ * @param tile Tile to check.
+ * @param shade Shade the tile is drawn with, before flickering.
+ * @return Extra shade, from 0 to FIRE_FLICKER_SHADE.
+ */
+float Map::getFireFlicker(Tile* tile, int shade) const
+{
+	// night vision and the debug modes change the shade, leave those alone
+	if (_fires.empty() || shade != tile->getShade())
+	{
+		return 0;
+	}
+
+	const int fireLight = tile->getLight(LL_FIRE);
+	int otherLight = 0;
+	for (int layer = 0; layer < LL_MAX; ++layer)
+	{
+		if (layer != LL_FIRE)
+		{
+			otherLight = std::max(otherLight, tile->getLight((LightLayers)layer));
+		}
+	}
+	if (fireLight <= otherLight)
+	{
+		return 0;
+	}
+
+	// same light power and falloff as TileEngine uses for burning tiles
+	const int firePower = std::min(15, _save->getTileEngine()->getMaxStaticLightDistance() - 1);
+	const Position* closest = nullptr;
+	int closestLight = 0;
+	for (const auto& fire : _fires)
+	{
+		const int light = firePower - (int)Round(Position::distance(tile->getPosition().toVoxel(), fire.toVoxel()) / Position::TileXY);
+		if (light > closestLight)
+		{
+			closestLight = light;
+			closest = &fire;
+		}
+	}
+	if (!closest || closestLight < fireLight)
+	{
+		// lit by something brighter than any fire could manage from there, like a lamp
+		return 0;
+	}
+	return std::min(FIRE_FLICKER_SHADE * getFlicker(*closest, _animFrame), (float)(fireLight - otherLight));
+}
+
+/**
  * Gets the shades of a tile and its eight neighbours, so light can be blended across tile edges.
  * Neighbours that are unexplored or behind a wall take the tile's own shade, so light doesn't bleed through.
+ * Fire light flickers here as well.
  * @param tile Tile in the middle.
  * @param tileShade Current shade of that tile.
  * @param shades Shades of the tile and its neighbours, indexed [y + 1][x + 1].
- * @return True if any neighbour is shaded differently from the tile.
+ * @return True if any of them is shaded differently from tileShade.
  */
-bool Map::getNeighbourShades(Tile* tile, int tileShade, int (&shades)[3][3])
+bool Map::getNeighbourShades(Tile* tile, int tileShade, float (&shades)[3][3])
 {
 	const Position pos = tile->getPosition();
+	shades[1][1] = tileShade + getFireFlicker(tile, tileShade);
 	auto shadeAt = [&](int x, int y)
 	{
 		Tile* t = _save->getTile(pos + Position(x, y, 0));
-		return t && t->isDiscovered(O_FLOOR) ? reShade(t) : tileShade;
+		if (!t || !t->isDiscovered(O_FLOOR))
+		{
+			return shades[1][1];
+		}
+		const int shade = reShade(t);
+		return shade + getFireFlicker(t, shade);
 	};
 	auto hasWall = [&](int x, int y, TilePart part)
 	{
@@ -463,11 +543,10 @@ bool Map::getNeighbourShades(Tile* tile, int tileShade, int (&shades)[3][3])
 	const bool blockedX[3] = { hasWall(0, 0, O_WESTWALL), false, hasWall(1, 0, O_WESTWALL) };
 	const bool blockedY[3] = { hasWall(0, 0, O_NORTHWALL), false, hasWall(0, 1, O_NORTHWALL) };
 
-	shades[1][1] = tileShade;
 	for (int d = 0; d < 3; d += 2)
 	{
-		shades[1][d] = blockedX[d] ? tileShade : shadeAt(d - 1, 0);
-		shades[d][1] = blockedY[d] ? tileShade : shadeAt(0, d - 1);
+		shades[1][d] = blockedX[d] ? shades[1][1] : shadeAt(d - 1, 0);
+		shades[d][1] = blockedY[d] ? shades[1][1] : shadeAt(0, d - 1);
 	}
 	for (int dy = 0; dy < 3; dy += 2)
 	{
@@ -479,7 +558,7 @@ bool Map::getNeighbourShades(Tile* tile, int tileShade, int (&shades)[3][3])
 
 	for (const auto& row : shades)
 	{
-		for (int shade : row)
+		for (float shade : row)
 		{
 			if (shade != tileShade)
 			{
@@ -499,7 +578,7 @@ bool Map::getNeighbourShades(Tile* tile, int tileShade, int (&shades)[3][3])
  * @param height Sprite height.
  * @param centered Project onto the middle of the diamond instead of its back edges, for objects standing inside the tile.
  */
-static void fillShadeMap(std::vector<Uint8>& shadeMap, const int (&shades)[3][3], int width, int height, bool centered)
+static void fillShadeMap(std::vector<Uint8>& shadeMap, const float (&shades)[3][3], int width, int height, bool centered)
 {
 	// neighbouring tiles are usually just one shade apart, so plain rounding would put the step back on the tile edge;
 	// ordered dithering mixes the two shades instead, in a pattern fixed to the sprite so it doesn't crawl when scrolling
@@ -860,7 +939,7 @@ void Map::drawTerrain(Surface *surface)
 	int dummy;
 	BattleUnit *movingUnit = _save->getTileEngine()->getMovingUnit();
 	int tileShade, tileColor, obstacleShade;
-	int neighbourShades[3][3];
+	float neighbourShades[3][3];
 	bool smoothTile = false;
 	UnitSprite unitSprite(surface, _game->getMod(), _save, _animFrame, _save->getDepth() != 0,
 		_isTFTD ? ArrowColorsTFTD[1] : ArrowColorsUFO[1], _isTFTD ? ArrowColorsTFTD[2] : ArrowColorsUFO[2]);
@@ -1007,6 +1086,16 @@ void Map::drawTerrain(Surface *surface)
 	if (movingUnit)
 	{
 		movingUnitPosition = movingUnit->getPosition();
+	}
+
+	// burning tiles, for the flicker of their light
+	_fires.clear();
+	for (int i = 0; i < _save->getMapSizeXYZ(); ++i)
+	{
+		if (_save->getTile(i)->getFire())
+		{
+			_fires.push_back(_save->getTile(i)->getPosition());
+		}
 	}
 
 	// draws a terrain part, blending its shade towards the neighbouring tiles when they're lit differently

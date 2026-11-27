@@ -64,6 +64,7 @@ private:
 	static const int FADE_INTERVAL = 23;
 	static const int NIGHT_VISION_SHADE = 4;
 	static const int NIGHT_VISION_MAX_SHADE = 8;
+	static constexpr float FIRE_FLICKER_SHADE = 1.5f;
 	static const int BULLET_SPRITES = 35;
 	Timer *_scrollMouseTimer, *_scrollKeyTimer, *_obstacleTimer;
 	Timer *_fadeTimer;
@@ -82,6 +83,7 @@ private:
 	int _mouseX, _mouseY;
 	std::vector<Uint8> _movementArea;
 	std::vector<Uint8> _shadeMap;
+	std::vector<Position> _fires;
 	CursorType _cursorType;
 	bool _cursorHidden;
 	int _cursorSize;
@@ -111,7 +113,8 @@ private:
 	void drawTerrain(Surface *surface);
 	int getTerrainLevel(const Position& pos, int size) const;
 	int getWallShade(TilePart part, Tile* tileFrot);
-	bool getNeighbourShades(Tile* tile, int tileShade, int (&shades)[3][3]);
+	float getFireFlicker(Tile* tile, int shade) const;
+	bool getNeighbourShades(Tile* tile, int tileShade, float (&shades)[3][3]);
 	int _iconHeight, _iconWidth, _messageColor;
 	int _hostileBarColor, _neutralBarColor, _borderBarColor;
 	const std::vector<Uint8> *_transparencies;
