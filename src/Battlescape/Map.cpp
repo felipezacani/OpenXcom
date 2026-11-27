@@ -106,7 +106,7 @@ namespace OpenXcom
  */
 Map::Map(Game *game, int width, int height, int x, int y, int visibleMapHeight) : InteractiveSurface(width, height, x, y),
 	_game(game), _isTFTD(false), _arrow(0), _anyIndicator(false), _isAltPressed(false), _isCtrlPressed(false),
-	_selectorX(0), _selectorY(0), _mouseX(0), _mouseY(0), _flashLightOn(false), _cursorType(CT_NORMAL), _cursorHidden(false), _cursorSize(1), _animFrame(0),
+	_selectorX(0), _selectorY(0), _mouseX(0), _mouseY(0), _flashLightOn(false), _lightOverlayReady(false), _cursorType(CT_NORMAL), _cursorHidden(false), _cursorSize(1), _animFrame(0),
 	_projectile(0), _followProjectile(true), _projectileInFOV(false), _explosionInFOV(false), _launch(false), _visibleMapHeight(visibleMapHeight),
 	_unitDying(false), _smoothingEngaged(false), _flashScreen(false), _bgColor(15), _projectileSet(0), _showObstacles(false), _showInfoOnCursor(false)
 {
@@ -359,10 +359,26 @@ void Map::draw()
 	if ((_save->getSelectedUnit() && _save->getSelectedUnit()->getVisible()) || _unitDying || _save->getSide() == FACTION_PLAYER || _save->getDebugMode() || _projectileInFOV || _explosionInFOV)
 	{
 		drawTerrain(this);
+		updateLightOverlay();
 	}
 	else
 	{
 		_message->blit(this->getSurface());
+		_lightOverlayReady = false;
+	}
+}
+
+/**
+ * Blits the map onto another surface, and hands the screen the coloured light
+ * to tint the map with, since the map is shown this frame.
+ * @param surface Surface to blit onto.
+ */
+void Map::blit(SDL_Surface *surface)
+{
+	InteractiveSurface::blit(surface);
+	if (_lightOverlayReady && _visible && !_hidden)
+	{
+		_game->getScreen()->setLightOverlay(&_lightOverlay);
 	}
 }
 
@@ -556,8 +572,9 @@ bool Map::isLightBlocked(Position from, Position to)
  * Adds the brief light of a muzzle flash, energy bolt or explosion to the tiles around it on its level.
  * @param voxel Position of the light, in voxel space.
  * @param power Light at the source; it drops by one per tile of distance.
+ * @param color Colour of the light, from FlashColor.
  */
-void Map::addFlashLight(Position voxel, int power)
+void Map::addFlashLight(Position voxel, int power, int color)
 {
 	const Position center = voxel.toTile();
 	if (power <= 0 || !_save->getTile(center))
@@ -565,6 +582,7 @@ void Map::addFlashLight(Position voxel, int power)
 		return;
 	}
 	_flashLight.resize(_save->getMapSizeXYZ());
+	_flashColor.resize(_save->getMapSizeXYZ());
 
 	for (int y = center.y - power; y <= center.y + power; ++y)
 	{
@@ -578,10 +596,11 @@ void Map::addFlashLight(Position voxel, int power)
 			const float dx = x + 0.5f - (float)voxel.x / Position::TileXY;
 			const float dy = y + 0.5f - (float)voxel.y / Position::TileXY;
 			const int light = power - (int)Round(std::sqrt(dx * dx + dy * dy));
-			Uint8& current = _flashLight[_save->getTileIndex(pos)];
-			if (light > current && !isLightBlocked(center, pos))
+			const int index = _save->getTileIndex(pos);
+			if (light > _flashLight[index] && !isLightBlocked(center, pos))
 			{
-				current = light;
+				_flashLight[index] = light;
+				_flashColor[index] = color;
 				_flashLightOn = true;
 			}
 		}
@@ -602,21 +621,23 @@ void Map::updateFlashLight()
 	}
 	if (_projectile && !_projectile->getItem())
 	{
+		const BattleItem* ammo = _projectile->getAmmo();
+		const ItemDamageType type = ammo ? ammo->getRules()->getDamageType()->ResistType : DT_NONE;
+		const int color = type == DT_LASER ? FLASH_LASER : type == DT_PLASMA ? FLASH_PLASMA : FLASH_MUZZLE;
+
 		// muzzle flash, fading as the shot gets away from the shooter
 		const Position origin = _projectile->getOrigin();
 		const Tile* originTile = _save->getTile(origin);
 		if (_save->getSide() == FACTION_PLAYER || _save->getDebugMode() || (originTile && originTile->getVisible()))
 		{
 			const float fade = 1 - _projectile->getDistance() / (MUZZLE_FLASH_TILES * Position::TileXY);
-			addFlashLight(origin.toVoxel() + Position(Position::TileXY / 2, Position::TileXY / 2, 0), (int)Round(MUZZLE_FLASH_LIGHT * fade));
+			addFlashLight(origin.toVoxel() + Position(Position::TileXY / 2, Position::TileXY / 2, 0), (int)Round(MUZZLE_FLASH_LIGHT * fade), color);
 		}
 
 		// laser and plasma bolts glow along the way
-		const BattleItem* ammo = _projectile->getAmmo();
-		const ItemDamageType type = ammo ? ammo->getRules()->getDamageType()->ResistType : DT_NONE;
-		if (_projectileInFOV && (type == DT_LASER || type == DT_PLASMA))
+		if (_projectileInFOV && color != FLASH_MUZZLE)
 		{
-			addFlashLight(_projectile->getPosition(0), ENERGY_BOLT_LIGHT);
+			addFlashLight(_projectile->getPosition(0), ENERGY_BOLT_LIGHT, color);
 		}
 	}
 	if (_explosionInFOV)
@@ -628,9 +649,118 @@ void Map::updateFlashLight()
 			{
 				continue;
 			}
-			addFlashLight(explosion->getPosition(), (int)Round(EXPLOSION_FLASH_LIGHT * (1 - explosion->getProgress())));
+			addFlashLight(explosion->getPosition(), (int)Round(EXPLOSION_FLASH_LIGHT * (1 - explosion->getProgress())), FLASH_EXPLOSION);
 		}
 	}
+}
+
+namespace
+{
+
+/// Colour of a light, as a multiplier for each channel.
+struct LightColor
+{
+	float r, g, b;
+};
+
+const LightColor SUN_COLOR = { 1.0f, 1.0f, 1.0f };
+const LightColor MOON_COLOR = { 0.7f, 0.8f, 1.0f };
+const LightColor FIRE_COLOR = { 1.0f, 0.7f, 0.45f };
+const LightColor ITEM_COLOR = { 1.0f, 0.6f, 0.15f }; // amber, for flares and other glowing items on the ground
+const LightColor UNIT_COLOR = { 1.0f, 0.95f, 0.85f };
+/// Colours of the flashes, indexed by Map::FlashColor. They're added on top of the tint, so they can be strong.
+const LightColor FLASH_COLORS[] =
+{
+	{ 1.0f, 0.75f, 0.35f }, // muzzle
+	{ 1.0f, 0.15f, 0.1f }, // laser
+	{ 0.25f, 1.0f, 0.25f }, // plasma
+	{ 1.0f, 0.5f, 0.15f }, // explosion
+};
+
+}
+
+/**
+ * Works out the colour of the light on each tile of the viewed level, for the GPU output to tint the map with.
+ * Each steady light layer has its own colour, and the brighter a layer is on a tile the more its colour counts there.
+ * Flashes are added on top as a glow instead, so they show up even in daylight.
+ * Night vision shows the map in its own colour, so it gets no tint, and neither does the CPU output.
+ */
+void Map::updateLightOverlay()
+{
+	_lightOverlayReady = false;
+	if (!_game->getScreen()->useGPUOutput() || _nvColor != 0)
+	{
+		return;
+	}
+
+	const int sizeX = _save->getMapSizeX();
+	const int sizeY = _save->getMapSizeY();
+	const int z = _camera->getViewLevel();
+	const float night = _save->getGlobalShade() / 15.0f;
+	const LightColor ambient =
+	{
+		SUN_COLOR.r + (MOON_COLOR.r - SUN_COLOR.r) * night,
+		SUN_COLOR.g + (MOON_COLOR.g - SUN_COLOR.g) * night,
+		SUN_COLOR.b + (MOON_COLOR.b - SUN_COLOR.b) * night,
+	};
+
+	_lightTints.resize(sizeX * sizeY * 4);
+	_lightGlows.assign(sizeX * sizeY * 4, 0);
+	for (int y = 0; y < sizeY; ++y)
+	{
+		for (int x = 0; x < sizeX; ++x)
+		{
+			const Position pos(x, y, z);
+			const Tile *tile = _save->getTile(pos);
+			const int index = _save->getTileIndex(pos);
+			float r = 0, g = 0, b = 0, total = 0;
+			auto add = [&](int light, const LightColor &color)
+			{
+				const float weight = (float)(light * light);
+				r += color.r * weight;
+				g += color.g * weight;
+				b += color.b * weight;
+				total += weight;
+			};
+			// a little ambient light always counts, so unlit places take the colour of the sky
+			add(tile->getLight(LL_AMBIENT) + 1, ambient);
+			add(tile->getLight(LL_FIRE), FIRE_COLOR);
+			add(tile->getLight(LL_ITEMS), ITEM_COLOR);
+			add(tile->getLight(LL_UNITS), UNIT_COLOR);
+
+			Uint8 *tint = &_lightTints[(y * sizeX + x) * 4];
+			tint[0] = (Uint8)(r / total * 255);
+			tint[1] = (Uint8)(g / total * 255);
+			tint[2] = (Uint8)(b / total * 255);
+			tint[3] = 255;
+
+			if (_flashLightOn && _flashLight[index])
+			{
+				const LightColor &color = FLASH_COLORS[_flashColor[index]];
+				const float strength = std::min(1.0f, _flashLight[index] / 15.0f);
+				Uint8 *glow = &_lightGlows[(y * sizeX + x) * 4];
+				glow[0] = (Uint8)(color.r * strength * 255);
+				glow[1] = (Uint8)(color.g * strength * 255);
+				glow[2] = (Uint8)(color.b * strength * 255);
+			}
+		}
+	}
+
+	Position origin;
+	_camera->convertMapToScreen(Position(0, 0, z), &origin);
+	origin += _camera->getMapOffset();
+	_lightOverlay.map = getSurface();
+	_lightOverlay.mapX = getX();
+	_lightOverlay.mapY = getY();
+	_lightOverlay.tileX = getX() + origin.x + _spriteWidth / 2.0f;
+	_lightOverlay.tileY = getY() + origin.y + _spriteHeight - _spriteWidth / 4.0f;
+	_lightOverlay.tileHalfWidth = _spriteWidth / 2.0f;
+	_lightOverlay.tileHalfHeight = _spriteWidth / 4.0f;
+	_lightOverlay.tints = &_lightTints;
+	_lightOverlay.glows = &_lightGlows;
+	_lightOverlay.tilesX = sizeX;
+	_lightOverlay.tilesY = sizeY;
+	_lightOverlayReady = true;
 }
 
 /**

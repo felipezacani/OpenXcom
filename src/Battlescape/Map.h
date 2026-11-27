@@ -20,6 +20,7 @@
 #include "../Engine/InteractiveSurface.h"
 #include "../Engine/Options.h"
 #include "../Engine/Collections.h"
+#include "../Engine/GPUOutput.h"
 #include "../Mod/MapData.h"
 #include "Position.h"
 #include "Particle.h"
@@ -69,6 +70,7 @@ private:
 	static const int MUZZLE_FLASH_TILES = 4;
 	static const int ENERGY_BOLT_LIGHT = 6;
 	static const int EXPLOSION_FLASH_LIGHT = 12;
+	enum FlashColor { FLASH_MUZZLE, FLASH_LASER, FLASH_PLASMA, FLASH_EXPLOSION };
 	static const int BULLET_SPRITES = 35;
 	Timer *_scrollMouseTimer, *_scrollKeyTimer, *_obstacleTimer;
 	Timer *_fadeTimer;
@@ -88,8 +90,11 @@ private:
 	std::vector<Uint8> _movementArea;
 	std::vector<Uint8> _shadeMap;
 	std::vector<Position> _fires;
-	std::vector<Uint8> _flashLight;
+	std::vector<Uint8> _flashLight, _flashColor;
 	bool _flashLightOn;
+	std::vector<Uint8> _lightTints, _lightGlows;
+	LightOverlay _lightOverlay;
+	bool _lightOverlayReady;
 	CursorType _cursorType;
 	bool _cursorHidden;
 	int _cursorSize;
@@ -121,8 +126,9 @@ private:
 	int getWallShade(TilePart part, Tile* tileFrot);
 	float getFireFlicker(Tile* tile, int shade) const;
 	bool isLightBlocked(Position from, Position to);
-	void addFlashLight(Position voxel, int power);
+	void addFlashLight(Position voxel, int power, int color);
 	void updateFlashLight();
+	void updateLightOverlay();
 	bool getNeighbourShades(Tile* tile, int tileShade, float (&shades)[3][3]);
 	int _iconHeight, _iconWidth, _messageColor;
 	int _hostileBarColor, _neutralBarColor, _borderBarColor;
@@ -140,6 +146,8 @@ public:
 	void think() override;
 	/// Draws the surface.
 	void draw() override;
+	/// Blits the map onto another surface, handing its light to the screen.
+	void blit(SDL_Surface *surface) override;
 	void refreshAIProgress(int progress);
 	/// Sets the palette.
 	void setPalette(const SDL_Color *colors, int firstcolor = 0, int ncolors = 256) override;

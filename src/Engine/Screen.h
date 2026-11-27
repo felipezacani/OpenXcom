@@ -56,6 +56,7 @@ private:
 	bool _flickerFix;
 	OpenGL glOutput;
 	GPUOutput _gpuOutput;
+	const LightOverlay *_lightOverlay;
 	Surface::UniqueBufferPtr _buffer;
 	Surface::UniqueSurfacePtr _surface;
 	/// Sets the _flags and _bpp variables based on game options; needed in more than one place now
@@ -68,8 +69,6 @@ private:
 	bool createScreenBuffer();
 	/// Creates the renderer for the window, preferring SDL's GPU renderer.
 	bool createRenderer();
-	/// Checks if frames go through the GPU output instead of being scaled on the CPU.
-	bool useGPUOutput() const;
 public:
 	static const int ORIGINAL_WIDTH;
 	static const int ORIGINAL_HEIGHT;
@@ -84,6 +83,10 @@ public:
 	int getDY() const;
 	/// Gets the internal buffer.
 	SDL_Surface *getSurface();
+	/// Checks if frames go through the GPU output instead of being scaled on the CPU.
+	bool useGPUOutput() const;
+	/// Sets the coloured light to tint the next frame with.
+	void setLightOverlay(const LightOverlay *light);
 	/// Gets the game window.
 	SDL_Window *getWindow() const;
 	/// Handles keyboard events.

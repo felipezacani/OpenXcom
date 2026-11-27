@@ -25,13 +25,32 @@
 namespace OpenXcom
 {
 
-GPUOutput::GPUOutput() : _renderer(0), _device(0), _shader(0), _sampler(0), _state(0), _frame(0), _palette(0), _paletteShown(0), _paletteVersion(0)
+GPUOutput::GPUOutput() : _renderer(0), _device(0), _shader(0), _nearest(0), _linear(0), _state(0), _frame(0), _palette(0), _map(0), _tints(0), _glows(0), _paletteShown(0), _paletteVersion(0)
 {
 }
 
 GPUOutput::~GPUOutput()
 {
 	term();
+}
+
+/**
+ * Creates a GPU sampler with the given filter, clamping at the edges.
+ * @param device GPU device.
+ * @param filter Filter for both magnification and minification.
+ * @return The sampler, or null on failure.
+ */
+static SDL_GPUSampler *createSampler(SDL_GPUDevice *device, SDL_GPUFilter filter)
+{
+	SDL_GPUSamplerCreateInfo info;
+	SDL_zero(info);
+	info.min_filter = filter;
+	info.mag_filter = filter;
+	info.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
+	info.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+	info.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+	info.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+	return SDL_CreateGPUSampler(device, &info);
 }
 
 /**
@@ -79,40 +98,21 @@ bool GPUOutput::init(SDL_Renderer *renderer)
 		return false;
 	}
 	shaderInfo.stage = SDL_GPU_SHADERSTAGE_FRAGMENT;
-	shaderInfo.num_samplers = 2;
+	shaderInfo.num_samplers = 5;
+	shaderInfo.num_uniform_buffers = 1;
 	_shader = SDL_CreateGPUShader(_device, &shaderInfo);
+	_nearest = createSampler(_device, SDL_GPU_FILTER_NEAREST);
+	_linear = createSampler(_device, SDL_GPU_FILTER_LINEAR);
 
-	// the palette, one color per texel, read by the shader instead of SDL's own palette lookup
-	_palette = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, 256, 1);
-
-	SDL_GPUSamplerCreateInfo samplerInfo;
-	SDL_zero(samplerInfo);
-	samplerInfo.min_filter = SDL_GPU_FILTER_NEAREST;
-	samplerInfo.mag_filter = SDL_GPU_FILTER_NEAREST;
-	samplerInfo.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_NEAREST;
-	samplerInfo.address_mode_u = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-	samplerInfo.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-	samplerInfo.address_mode_w = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
-	_sampler = SDL_CreateGPUSampler(_device, &samplerInfo);
-
-	if (!_shader || !_palette || !_sampler)
-	{
-		term();
-		return false;
-	}
-
-	SDL_GPUTextureSamplerBinding paletteBinding;
-	SDL_zero(paletteBinding);
-	paletteBinding.texture = (SDL_GPUTexture*)SDL_GetPointerProperty(SDL_GetTextureProperties(_palette), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL);
-	paletteBinding.sampler = _sampler;
-
-	SDL_GPURenderStateCreateInfo stateInfo;
-	SDL_zero(stateInfo);
-	stateInfo.fragment_shader = _shader;
-	stateInfo.num_sampler_bindings = 1;
-	stateInfo.sampler_bindings = &paletteBinding;
-	_state = paletteBinding.texture ? SDL_CreateGPURenderState(renderer, &stateInfo) : 0;
-	if (!_state)
+	// the palette, one color per texel, read by the shader instead of SDL's own palette lookup;
+	// the map and its light get their real size once there is a map to light
+	bool changed;
+	if (!_shader || !_nearest || !_linear ||
+		!prepareTexture(_palette, SDL_PIXELFORMAT_RGBA32, 256, 1, changed) ||
+		!prepareTexture(_map, SDL_PIXELFORMAT_INDEX8, 1, 1, changed) ||
+		!prepareTexture(_tints, SDL_PIXELFORMAT_RGBA32, 1, 1, changed) ||
+		!prepareTexture(_glows, SDL_PIXELFORMAT_RGBA32, 1, 1, changed) ||
+		!createState())
 	{
 		term();
 		return false;
@@ -128,20 +128,88 @@ void GPUOutput::term()
 	SDL_DestroyGPURenderState(_state);
 	SDL_DestroyTexture(_frame);
 	SDL_DestroyTexture(_palette);
+	SDL_DestroyTexture(_map);
+	SDL_DestroyTexture(_tints);
+	SDL_DestroyTexture(_glows);
 	if (_device)
 	{
-		SDL_ReleaseGPUSampler(_device, _sampler);
+		SDL_ReleaseGPUSampler(_device, _nearest);
+		SDL_ReleaseGPUSampler(_device, _linear);
 		SDL_ReleaseGPUShader(_device, _shader);
 	}
 	_renderer = 0;
 	_device = 0;
 	_shader = 0;
-	_sampler = 0;
+	_nearest = 0;
+	_linear = 0;
 	_state = 0;
 	_frame = 0;
 	_palette = 0;
+	_map = 0;
+	_tints = 0;
+	_glows = 0;
 	_paletteShown = 0;
 	_paletteVersion = 0;
+}
+
+/**
+ * Makes sure a streaming texture exists with the given size, recreating it if it has another size.
+ * @param texture The texture to check.
+ * @param format Its pixel format.
+ * @param width Width it needs.
+ * @param height Height it needs.
+ * @param changed Set to true if the texture was recreated.
+ * @return True on success.
+ */
+bool GPUOutput::prepareTexture(SDL_Texture *&texture, SDL_PixelFormat format, int width, int height, bool &changed)
+{
+	changed = false;
+	if (texture && texture->w == width && texture->h == height)
+	{
+		return true;
+	}
+	SDL_DestroyTexture(texture);
+	texture = SDL_CreateTexture(_renderer, format, SDL_TEXTUREACCESS_STREAMING, width, height);
+	if (!texture)
+	{
+		return false;
+	}
+	SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+	changed = true;
+	return true;
+}
+
+/**
+ * Creates the render state with the shader and the textures it reads besides the frame.
+ * Must be redone whenever one of those textures is recreated.
+ * @return True on success.
+ */
+bool GPUOutput::createState()
+{
+	SDL_DestroyGPURenderState(_state);
+	_state = 0;
+
+	SDL_Texture *textures[] = { _palette, _map, _tints, _glows };
+	SDL_GPUSampler *samplers[] = { _nearest, _nearest, _linear, _linear };
+	SDL_GPUTextureSamplerBinding bindings[4];
+	for (int i = 0; i < 4; ++i)
+	{
+		SDL_zero(bindings[i]);
+		bindings[i].texture = (SDL_GPUTexture*)SDL_GetPointerProperty(SDL_GetTextureProperties(textures[i]), SDL_PROP_TEXTURE_GPU_TEXTURE_POINTER, NULL);
+		bindings[i].sampler = samplers[i];
+		if (!bindings[i].texture)
+		{
+			return false;
+		}
+	}
+
+	SDL_GPURenderStateCreateInfo stateInfo;
+	SDL_zero(stateInfo);
+	stateInfo.fragment_shader = _shader;
+	stateInfo.num_sampler_bindings = 4;
+	stateInfo.sampler_bindings = bindings;
+	_state = SDL_CreateGPURenderState(_renderer, &stateInfo);
+	return _state != 0;
 }
 
 /**
@@ -149,19 +217,18 @@ void GPUOutput::term()
  * @param frame The game's 8-bit frame.
  * @param palette Palette to show the frame with.
  * @param area Where to draw it, in render coordinates.
+ * @param light Coloured light for the battlescape map, or null if the frame doesn't show one.
  * @return True on success.
  */
-bool GPUOutput::draw(SDL_Surface *frame, SDL_Palette *palette, const SDL_FRect &area)
+bool GPUOutput::draw(SDL_Surface *frame, SDL_Palette *palette, const SDL_FRect &area, const LightOverlay *light)
 {
-	if (!_frame || _frame->w != frame->w || _frame->h != frame->h)
+	bool changed;
+	if (!prepareTexture(_frame, SDL_PIXELFORMAT_INDEX8, frame->w, frame->h, changed))
 	{
-		SDL_DestroyTexture(_frame);
-		_frame = SDL_CreateTexture(_renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STREAMING, frame->w, frame->h);
-		if (!_frame)
-		{
-			return false;
-		}
-		SDL_SetTextureScaleMode(_frame, SDL_SCALEMODE_NEAREST);
+		return false;
+	}
+	if (changed)
+	{
 		_paletteShown = 0;
 	}
 
@@ -178,7 +245,41 @@ bool GPUOutput::draw(SDL_Surface *frame, SDL_Palette *palette, const SDL_FRect &
 		_paletteVersion = palette->version;
 	}
 
+	// matches the Light constant buffer in Frame.frag.hlsl
+	struct
+	{
+		float frameSize[4];
+		float mapRect[4];
+		float tileOrigin[4];
+		float mapSize[4];
+	} uniforms = {
+		{ (float)frame->w, (float)frame->h, 0.0f, 0.0f },
+		{ 0.0f, 0.0f, 0.0f, 0.0f },
+		{ 0.0f, 0.0f, 1.0f, 1.0f },
+		{ 1.0f, 1.0f, 0.0f, 0.0f } };
+
+	if (light)
+	{
+		bool mapChanged, tintsChanged, glowsChanged;
+		if (!prepareTexture(_map, SDL_PIXELFORMAT_INDEX8, light->map->w, light->map->h, mapChanged) ||
+			!prepareTexture(_tints, SDL_PIXELFORMAT_RGBA32, light->tilesX, light->tilesY, tintsChanged) ||
+			!prepareTexture(_glows, SDL_PIXELFORMAT_RGBA32, light->tilesX, light->tilesY, glowsChanged) ||
+			((mapChanged || tintsChanged || glowsChanged) && !createState()) ||
+			!SDL_UpdateTexture(_map, NULL, light->map->pixels, light->map->pitch) ||
+			!SDL_UpdateTexture(_tints, NULL, light->tints->data(), light->tilesX * 4) ||
+			!SDL_UpdateTexture(_glows, NULL, light->glows->data(), light->tilesX * 4))
+		{
+			return false;
+		}
+		uniforms = {
+			{ (float)frame->w, (float)frame->h, 1.0f, 0.0f },
+			{ (float)light->mapX, (float)light->mapY, (float)light->map->w, (float)light->map->h },
+			{ light->tileX, light->tileY, light->tileHalfWidth, light->tileHalfHeight },
+			{ (float)light->tilesX, (float)light->tilesY, 0.0f, 0.0f } };
+	}
+
 	return SDL_UpdateTexture(_frame, NULL, frame->pixels, frame->pitch) &&
+		SDL_SetGPURenderStateFragmentUniforms(_state, 0, &uniforms, sizeof(uniforms)) &&
 		SDL_SetGPURenderState(_renderer, _state) &&
 		SDL_RenderTexture(_renderer, _frame, NULL, &area) &&
 		SDL_SetGPURenderState(_renderer, NULL);

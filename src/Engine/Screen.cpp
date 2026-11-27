@@ -81,7 +81,7 @@ void Screen::makeVideoFlags()
  * Initializes a new display screen for the game to render contents to.
  * The screen is set up based on the current options.
  */
-Screen::Screen() : _window(0), _renderer(0), _texture(0), _glContext(0), _screen(0), _baseWidth(ORIGINAL_WIDTH), _baseHeight(ORIGINAL_HEIGHT), _scaleX(1.0), _scaleY(1.0), _flags(0), _numColors(0), _firstColor(0), _pushPalette(false), _flickerFix(false)
+Screen::Screen() : _window(0), _renderer(0), _texture(0), _glContext(0), _screen(0), _baseWidth(ORIGINAL_WIDTH), _baseHeight(ORIGINAL_HEIGHT), _scaleX(1.0), _scaleY(1.0), _flags(0), _numColors(0), _firstColor(0), _pushPalette(false), _flickerFix(false), _lightOverlay(0)
 {
 	_flickerFix = Options::oxceEnablePaletteFlickerFix;
 
@@ -232,6 +232,16 @@ bool Screen::useGPUOutput() const
 }
 
 /**
+ * Sets the coloured light to tint the next frame with. The battlescape map sets it
+ * every frame it's shown, and it's cleared once the frame is drawn.
+ * @param light The light, which must stay valid until the next flip.
+ */
+void Screen::setLightOverlay(const LightOverlay *light)
+{
+	_lightOverlay = light;
+}
+
+/**
  * Creates the buffer the game image is scaled into, matching the window size,
  * and the texture that puts it on the window.
  * @return True if the buffer was created.
@@ -372,7 +382,7 @@ void Screen::flip()
 			(float)(getHeight() - _topBlackBand - _bottomBlackBand) };
 		if (!SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255) ||
 			!SDL_RenderClear(_renderer) ||
-			!_gpuOutput.draw(_surface.get(), SDL_GetSurfacePalette(_screen), area) ||
+			!_gpuOutput.draw(_surface.get(), SDL_GetSurfacePalette(_screen), area, _lightOverlay) ||
 			!SDL_RenderPresent(_renderer))
 		{
 			throw Exception(SDL_GetError());
@@ -387,6 +397,7 @@ void Screen::flip()
 			throw Exception(SDL_GetError());
 		}
 	}
+	_lightOverlay = 0;
 }
 
 /**
