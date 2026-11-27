@@ -597,6 +597,7 @@ void Globe::zoomSmoothly(double factor)
 /**
  * Lets a controller move the globe: the left stick spins it and the
  * triggers zoom out and in, faster the further they're pushed.
+ * Spinning hides the cursor until it moves.
  * Meant to be called every frame by the state showing the globe.
  */
 void Globe::moveWithController()
@@ -612,6 +613,11 @@ void Globe::moveWithController()
 		// Squared, for finer control when barely pushed
 		setRotation(x * std::abs(x) * STICK_SPIN_SPEED, y * std::abs(y) * STICK_SPIN_SPEED);
 		_controllerSpinning = (x != 0 || y != 0);
+		if (_controllerSpinning)
+		{
+			// The cursor would seem to move along with the globe
+			_game->hideCursorUntilMoved();
+		}
 	}
 
 	double zoom = _game->getGamepadAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) - _game->getGamepadAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
@@ -1395,7 +1401,11 @@ void Globe::drawGlobeCircle(double lat, double lon, double radius, int segments,
 
 void Globe::setNewBaseHover(bool hover)
 {
-	_hover=hover;
+	if (_hover != hover)
+	{
+		_hover = hover;
+		invalidate();
+	}
 }
 
 void Globe::setNewBaseHoverPos(double lon, double lat)

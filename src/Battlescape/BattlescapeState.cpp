@@ -975,8 +975,9 @@ void BattlescapeState::thinkController()
 		_cameraScrollY -= dy;
 		if (dx || dy)
 		{
-			// Hide the 3D cursor and the path, or it'd look like the camera moves them
+			// Hide the cursors and the path, or it'd look like the camera moves them
 			_map->setCursorHidden(true);
+			_game->hideCursorUntilMoved();
 			_map->getCamera()->scrollXY(dx, dy, true);
 		}
 	}
@@ -1030,9 +1031,9 @@ void BattlescapeState::thinkController()
 }
 
 /**
- * Shows the 3D cursor and the path again once the camera stops,
- * back on the destination marker. A marker scrolled off the screen
- * stays hidden until the right stick moves it.
+ * Shows the 3D cursor and the path again once the camera stops, back
+ * on the destination marker, or without one, the mouse cursor. A marker
+ * scrolled off the screen stays hidden until the right stick moves it.
  */
 void BattlescapeState::showCursorAfterScrolling()
 {
@@ -1044,7 +1045,12 @@ void BattlescapeState::showCursorAfterScrolling()
 		{
 			return;
 		}
+		// The marker shows where the cursor is
 		_game->moveCursor(x, y);
+	}
+	else
+	{
+		_game->revealCursor();
 	}
 	_map->setCursorHidden(false);
 }
@@ -1188,6 +1194,7 @@ void BattlescapeState::toggleFreeCursor()
 		_map->getCamera()->centerOnPosition(unit->getPosition());
 	}
 	_markerUnit = 0;
+	_game->revealCursor();
 	_battleGame->cancelAllActions();
 	_battleGame->getCurrentAction()->actor = unit;
 	_battleGame->setupCursor();
@@ -1276,6 +1283,8 @@ void BattlescapeState::moveMarker(Position tile)
 		_map->getTileMousePosition(tile, x, y);
 	}
 	_game->moveCursor(x, y);
+	// The marker already shows where the cursor is
+	_game->hideCursorUntilMoved();
 	_battleGame->previewMove(tile);
 	_markerPreviewed = true;
 }

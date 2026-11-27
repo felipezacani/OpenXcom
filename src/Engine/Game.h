@@ -53,10 +53,12 @@ private:
 	Mod *_mod;
 	bool _quit, _init, _update;
 	FpsCounter *_fpsCounter;
-	bool _mouseActive, _controllerActive, _controllerFocusShown;
+	bool _mouseActive, _controllerActive, _controllerFocusShown, _cursorHidden;
 	int _heldX, _heldY, _stickX, _stickY;
 	Uint64 _nextFocusRepeat, _lastCursorMove, _lastListScroll;
 	float _stickScroll;
+	float _warpX, _warpY;
+	bool _warpPending;
 	unsigned int _timeOfLastFrame;
 	int _timeUntilNextFrame;
 	bool _ctrl, _alt, _shift, _rmb, _mmb;
@@ -72,6 +74,8 @@ private:
 	void updateControllerFocus();
 	/// Moves the mouse cursor with the right stick.
 	void moveCursorWithStick();
+	/// Checks if a mouse event only reports the game moving the cursor.
+	bool isCursorWarp(const SDL_Event &event);
 	/// Scrolls the state's list with the left stick.
 	void scrollListWithStick();
 	/// Moves the controller focus and keeps moving it while the direction is held.
@@ -128,6 +132,12 @@ public:
 	float getGamepadAxis(SDL_GamepadAxis axis) const;
 	/// Moves the mouse cursor to a screen position.
 	void moveCursor(int x, int y);
+	/// Hides the mouse cursor until it moves, like while the controller spins the globe.
+	void hideCursorUntilMoved();
+	/// Shows the mouse cursor again after it was hidden until it moves.
+	void revealCursor();
+	/// Checks if the mouse cursor is hidden until it moves.
+	bool isCursorHiddenUntilMoved() const { return _cursorHidden; }
 	/// Switches between the controller focus and the mouse cursor.
 	void setControllerActive(bool active);
 	/// Checks if the controller is in use, instead of the mouse.

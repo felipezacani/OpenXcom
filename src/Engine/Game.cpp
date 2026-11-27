@@ -62,6 +62,9 @@ const Sint16 STICK_THRESHOLD = SDL_JOYSTICK_AXIS_MAX / 2;
 const float STICK_DEAD_ZONE = 0.2f;
 // How fast the right stick moves the cursor when pushed all the way, in screen pixels per second
 const float CURSOR_SPEED = 240.0f;
+// How far the right stick keeps the cursor from the window edges, in screen pixels,
+// as the system shows its resize cursor over them
+const float CURSOR_EDGE_MARGIN = 2.0f;
 // How fast the left stick scrolls lists when pushed all the way, in rows per second
 const float LIST_SCROLL_SPEED = 20.0f;
 // When the focus starts and keeps moving while a direction is held, in ms
@@ -75,8 +78,8 @@ const Uint64 FOCUS_REPEAT_INTERVAL = 120;
  * creates the display screen and sets up the cursor.
  * @param title Title of the game window.
  */
-Game::Game(const std::string &title) : _screen(0), _cursor(0), _lang(0), _save(0), _mod(0), _quit(false), _init(false), _update(false),  _mouseActive(true), _controllerActive(false), _controllerFocusShown(false),
-	_heldX(0), _heldY(0), _stickX(0), _stickY(0), _nextFocusRepeat(0), _lastCursorMove(0), _lastListScroll(0), _stickScroll(0), _timeUntilNextFrame(0),
+Game::Game(const std::string &title) : _screen(0), _cursor(0), _lang(0), _save(0), _mod(0), _quit(false), _init(false), _update(false),  _mouseActive(true), _controllerActive(false), _controllerFocusShown(false), _cursorHidden(false),
+	_heldX(0), _heldY(0), _stickX(0), _stickY(0), _nextFocusRepeat(0), _lastCursorMove(0), _lastListScroll(0), _stickScroll(0), _warpX(0), _warpY(0), _warpPending(false), _timeUntilNextFrame(0),
 	_ctrl(false), _alt(false), _shift(false), _rmb(false), _mmb(false), _scrollStep(1)
 {
 	Options::reload = false;
@@ -176,6 +179,7 @@ void Game::run()
 		{
 			_init = true;
 			openGamepads();
+			revealCursor();
 			_states.back()->init();
 
 			// Unpress buttons
@@ -202,7 +206,13 @@ void Game::run()
 			if (CrossPlatform::isQuitShortcut(_event))
 				_event.type = SDL_EVENT_QUIT;
 			if (_event.type == SDL_EVENT_MOUSE_MOTION || _event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || _event.type == SDL_EVENT_MOUSE_WHEEL)
+			{
 				setControllerActive(false);
+				if (!isCursorWarp(_event))
+				{
+					revealCursor();
+				}
+			}
 			if (_event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || _event.type == SDL_EVENT_MOUSE_BUTTON_UP)
 			{
 				// SDL3 numbers the thumb buttons where the engine has the wheel
@@ -390,7 +400,12 @@ void Game::run()
 					(*i)->blit();
 				}
 				_fpsCounter->blit(_screen->getSurface());
-				_cursor->blit(_screen->getSurface());
+				// A cursor hidden until it moves is only left undrawn, as the
+				// battlescape takes the cursor's visibility as the battle being ready
+				if (!_cursorHidden)
+				{
+					_cursor->blit(_screen->getSurface());
+				}
 				_screen->flip();
 			}
 		}
@@ -706,6 +721,7 @@ void Game::moveCursorWithStick()
 		return;
 	}
 	setControllerActive(false);
+	revealCursor();
 	// Squared, for finer control when barely pushed
 	float distance = CURSOR_SPEED * seconds;
 	float mouseX, mouseY;
@@ -714,7 +730,9 @@ void Game::moveCursorWithStick()
 	mouseY += y * std::abs(y) * distance * _screen->getYScale();
 	int width, height;
 	SDL_GetWindowSize(_screen->getWindow(), &width, &height);
-	SDL_WarpMouseInWindow(_screen->getWindow(), std::clamp(mouseX, 0.0f, width - 1.0f), std::clamp(mouseY, 0.0f, height - 1.0f));
+	float marginX = CURSOR_EDGE_MARGIN * _screen->getXScale();
+	float marginY = CURSOR_EDGE_MARGIN * _screen->getYScale();
+	SDL_WarpMouseInWindow(_screen->getWindow(), std::clamp(mouseX, marginX, width - 1 - marginX), std::clamp(mouseY, marginY, height - 1 - marginY));
 }
 
 /**
@@ -797,6 +815,15 @@ void Game::sendControllerClick(SDL_GamepadButton button, bool down)
 			}
 		}
 	}
+	else if (_cursorHidden && !_states.back()->handlesRightStick())
+	{
+		// Show where the cursor is before clicking with it, unless the state
+		// shows where it clicks its own way, like the battlescape's marker
+		if (down)
+		{
+			revealCursor();
+		}
+	}
 	else if (Uint8 mouseButton = _states.back()->getCursorClick(button))
 	{
 		float x, y;
@@ -846,6 +873,7 @@ void Game::hoverControllerFocus()
 /**
  * Moves the mouse cursor to a position on the screen, as if the mouse
  * moved there, for states that move it with the controller their own way.
+ * A cursor hidden until it moves stays hidden.
  * @param x Horizontal screen position.
  * @param y Vertical screen position.
  */
@@ -854,6 +882,47 @@ void Game::moveCursor(int x, int y)
 	float windowX, windowY;
 	screenToWindow(x, y, windowX, windowY);
 	SDL_WarpMouseInWindow(_screen->getWindow(), windowX, windowY);
+	// The warp comes back as a mouse motion, which isn't the mouse moving
+	_warpX = windowX;
+	_warpY = windowY;
+	_warpPending = true;
+}
+
+/**
+ * Hides the mouse cursor until the mouse or the right stick moves it,
+ * for when what's under it moves instead, like the globe spinning, or
+ * when something else shows where it is, like the battlescape's marker.
+ * Clicking with the controller only shows it again, unless the state
+ * handles the right stick its own way.
+ */
+void Game::hideCursorUntilMoved()
+{
+	_cursorHidden = true;
+}
+
+/**
+ * Checks if a mouse event only reports the game moving the cursor
+ * with moveCursor(), rather than the mouse moving.
+ * @param event Mouse event.
+ * @return True for the motion the last move sends.
+ */
+bool Game::isCursorWarp(const SDL_Event &event)
+{
+	if (!_warpPending || event.type != SDL_EVENT_MOUSE_MOTION
+		|| std::abs(event.motion.x - _warpX) >= 1 || std::abs(event.motion.y - _warpY) >= 1)
+	{
+		return false;
+	}
+	_warpPending = false;
+	return true;
+}
+
+/**
+ * Shows the mouse cursor again after it was hidden until it moves.
+ */
+void Game::revealCursor()
+{
+	_cursorHidden = false;
 }
 
 /**

@@ -171,7 +171,12 @@ void BuildNewBaseState::hoverRedraw(void)
 {
 	double lon, lat;
 	_globe->cartToPolar(_mousex, _mousey, &lon, &lat);
-	if (lon == lon && lat == lat)
+	if (_game->isCursorHiddenUntilMoved())
+	{
+		// The radar preview hides with the cursor while the globe spins
+		_globe->setNewBaseHover(false);
+	}
+	else if (lon == lon && lat == lat)
 	{
 		_globe->setNewBaseHoverPos(lon,lat);
 		_globe->setNewBaseHover(true);
