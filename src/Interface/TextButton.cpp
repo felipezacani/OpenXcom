@@ -283,8 +283,10 @@ void TextButton::draw()
 
 	if (_controllerFocus)
 	{
-		// Outline the button in its text color
-		Uint8 focusColor = _text->getColor();
+		// Outline the button in the light color of its top and left edges, the
+		// first shade its text is drawn with (the base color itself can be any
+		// color, like red in UFO), so the dark bottom and right edges light up
+		Uint8 focusColor = _color + 1 * mul;
 		Sint16 right = getWidth() - 1, bottom = getHeight() - 1;
 		drawLine(0, 0, right, 0, focusColor);
 		drawLine(0, bottom, right, bottom, focusColor);
