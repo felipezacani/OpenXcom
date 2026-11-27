@@ -1229,7 +1229,7 @@ void Map::drawTerrain(Surface *surface)
 		if (smoothTile && shade == tileShade)
 		{
 			fillShadeMap(_shadeMap, neighbourShades, sprite.getWidth(), sprite.getHeight(), centered);
-			Surface::blitRaw(surface, sprite, SurfaceRaw<const Uint8>(_shadeMap, sprite.getWidth(), sprite.getHeight()), x, y, half, _nvColor);
+			Surface::blitRaw(surface, sprite, SurfaceRaw<const Uint8>(_shadeMap.data(), sprite.getWidth(), sprite.getHeight(), sprite.getWidth()), x, y, half, _nvColor);
 		}
 		else
 		{
