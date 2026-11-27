@@ -310,6 +310,8 @@ public:
 	void unlock();
 	/// Specific blit function to blit battlescape terrain data in different shades in a fast way.
 	static void blitRaw(SurfaceRaw<Uint8> dest, SurfaceRaw<const Uint8> src, int x, int y, int shade, bool half = false, int newBaseColor = 0);
+	/// Specific blit function to blit battlescape terrain data with a separate shade for each pixel.
+	static void blitRaw(SurfaceRaw<Uint8> dest, SurfaceRaw<const Uint8> src, SurfaceRaw<const Uint8> shadeMap, int x, int y, bool half = false, int newBaseColor = 0);
 	/// Specific blit function to blit battlescape terrain data in different shades in a fast way.
 	void blitNShade(SurfaceRaw<Uint8> surface, int x, int y, int shade = 0, bool half = false, int newBaseColor = 0) const;
 	/// Specific blit function to blit battlescape terrain data in different shades in a fast way.

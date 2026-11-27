@@ -81,6 +81,7 @@ private:
 	int _selectorX, _selectorY;
 	int _mouseX, _mouseY;
 	std::vector<Uint8> _movementArea;
+	std::vector<Uint8> _shadeMap;
 	CursorType _cursorType;
 	bool _cursorHidden;
 	int _cursorSize;
@@ -110,6 +111,7 @@ private:
 	void drawTerrain(Surface *surface);
 	int getTerrainLevel(const Position& pos, int size) const;
 	int getWallShade(TilePart part, Tile* tileFrot);
+	bool getNeighbourShades(Tile* tile, int tileShade, int (&shades)[3][3]);
 	int _iconHeight, _iconWidth, _messageColor;
 	int _hostileBarColor, _neutralBarColor, _borderBarColor;
 	const std::vector<Uint8> *_transparencies;

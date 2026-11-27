@@ -438,6 +438,117 @@ int Map::getWallShade(TilePart part, Tile* tileFrot)
 }
 
 /**
+ * Gets the shades of a tile and its eight neighbours, so light can be blended across tile edges.
+ * Neighbours that are unexplored or behind a wall take the tile's own shade, so light doesn't bleed through.
+ * @param tile Tile in the middle.
+ * @param tileShade Current shade of that tile.
+ * @param shades Shades of the tile and its neighbours, indexed [y + 1][x + 1].
+ * @return True if any neighbour is shaded differently from the tile.
+ */
+bool Map::getNeighbourShades(Tile* tile, int tileShade, int (&shades)[3][3])
+{
+	const Position pos = tile->getPosition();
+	auto shadeAt = [&](int x, int y)
+	{
+		Tile* t = _save->getTile(pos + Position(x, y, 0));
+		return t && t->isDiscovered(O_FLOOR) ? reShade(t) : tileShade;
+	};
+	auto hasWall = [&](int x, int y, TilePart part)
+	{
+		Tile* t = _save->getTile(pos + Position(x, y, 0));
+		return t && t->getMapData(part);
+	};
+
+	// a west wall lies between a tile and its neighbour at x - 1, a north wall between it and its neighbour at y - 1
+	const bool blockedX[3] = { hasWall(0, 0, O_WESTWALL), false, hasWall(1, 0, O_WESTWALL) };
+	const bool blockedY[3] = { hasWall(0, 0, O_NORTHWALL), false, hasWall(0, 1, O_NORTHWALL) };
+
+	shades[1][1] = tileShade;
+	for (int d = 0; d < 3; d += 2)
+	{
+		shades[1][d] = blockedX[d] ? tileShade : shadeAt(d - 1, 0);
+		shades[d][1] = blockedY[d] ? tileShade : shadeAt(0, d - 1);
+	}
+	for (int dy = 0; dy < 3; dy += 2)
+	{
+		for (int dx = 0; dx < 3; dx += 2)
+		{
+			shades[dy][dx] = blockedX[dx] ? shades[dy][1] : blockedY[dy] ? shades[1][dx] : shadeAt(dx - 1, dy - 1);
+		}
+	}
+
+	for (const auto& row : shades)
+	{
+		for (int shade : row)
+		{
+			if (shade != tileShade)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/**
+ * Fills a shade map for a terrain sprite, blending the tile's shade towards its neighbours.
+ * Each pixel is projected down onto the tile's floor diamond and shaded by where it lands there.
+ * @param shadeMap Buffer to fill, one shade per sprite pixel.
+ * @param shades Shades of the tile and its neighbours, indexed [y + 1][x + 1].
+ * @param width Sprite width.
+ * @param height Sprite height.
+ * @param centered Project onto the middle of the diamond instead of its back edges, for objects standing inside the tile.
+ */
+static void fillShadeMap(std::vector<Uint8>& shadeMap, const int (&shades)[3][3], int width, int height, bool centered)
+{
+	// neighbouring tiles are usually just one shade apart, so plain rounding would put the step back on the tile edge;
+	// ordered dithering mixes the two shades instead, in a pattern fixed to the sprite so it doesn't crawl when scrolling
+	static const int Bayer[4][4] =
+	{
+		{  0,  8,  2, 10 },
+		{ 12,  4, 14,  6 },
+		{  3, 11,  1,  9 },
+		{ 15,  7, 13,  5 },
+	};
+
+	const float halfWidth = width / 2.0f;
+	const float halfHeight = width / 4.0f;
+	const float centerY = height - halfHeight;
+
+	shadeMap.resize(width * height);
+	for (int y = 0; y < height; ++y)
+	{
+		for (int x = 0; x < width; ++x)
+		{
+			// pixel position relative to the middle of the floor diamond
+			const float sx = x + 0.5f - halfWidth;
+			float sy = y + 0.5f - centerY;
+			if (centered)
+			{
+				sy = std::max(sy, 0.0f);
+			}
+			const float extent = std::max(0.0f, halfHeight - std::abs(sx) / 2);
+			sy = Clamp(sy, -extent, extent);
+
+			// position on the map, from -0.5 to 0.5 across the tile
+			const float mx = Clamp((sx / halfWidth + sy / halfHeight) / 2, -0.5f, 0.5f);
+			const float my = Clamp((sy / halfHeight - sx / halfWidth) / 2, -0.5f, 0.5f);
+			const int nx = mx < 0 ? 0 : 2;
+			const int ny = my < 0 ? 0 : 2;
+			const float wx = std::abs(mx);
+			const float wy = std::abs(my);
+
+			const float shade =
+				shades[1][1] * (1 - wx) * (1 - wy) +
+				shades[1][nx] * wx * (1 - wy) +
+				shades[ny][1] * (1 - wx) * wy +
+				shades[ny][nx] * wx * wy;
+			shadeMap[y * width + x] = (Uint8)(shade + (Bayer[y % 4][x % 4] + 0.5f) / 16);
+		}
+	}
+}
+
+/**
  * Check two positions if have same XY cords
  */
 static bool positionHaveSameXY(Position a, Position b)
@@ -749,6 +860,8 @@ void Map::drawTerrain(Surface *surface)
 	int dummy;
 	BattleUnit *movingUnit = _save->getTileEngine()->getMovingUnit();
 	int tileShade, tileColor, obstacleShade;
+	int neighbourShades[3][3];
+	bool smoothTile = false;
 	UnitSprite unitSprite(surface, _game->getMod(), _save, _animFrame, _save->getDepth() != 0,
 		_isTFTD ? ArrowColorsTFTD[1] : ArrowColorsUFO[1], _isTFTD ? ArrowColorsTFTD[2] : ArrowColorsUFO[2]);
 	ItemSprite itemSprite(surface, _game->getMod(), _save, _animFrame);
@@ -896,6 +1009,20 @@ void Map::drawTerrain(Surface *surface)
 		movingUnitPosition = movingUnit->getPosition();
 	}
 
+	// draws a terrain part, blending its shade towards the neighbouring tiles when they're lit differently
+	auto drawTerrainPart = [&](SurfaceRaw<const Uint8> sprite, int x, int y, int shade, bool half, bool centered)
+	{
+		if (smoothTile && shade == tileShade)
+		{
+			fillShadeMap(_shadeMap, neighbourShades, sprite.getWidth(), sprite.getHeight(), centered);
+			Surface::blitRaw(surface, sprite, SurfaceRaw<const Uint8>(_shadeMap, sprite.getWidth(), sprite.getHeight()), x, y, half, _nvColor);
+		}
+		else
+		{
+			Surface::blitRaw(surface, sprite, x, y, shade, half, _nvColor);
+		}
+	};
+
 	surface->lock();
 	const Position cameraPos = _camera->getMapOffset();
 	for (int itZ = beginZ; itZ <= endZ; itZ++)
@@ -919,6 +1046,7 @@ void Map::drawTerrain(Surface *surface)
 					if (tile->isDiscovered(O_FLOOR))
 					{
 						tileShade = reShade(tile);
+						smoothTile = getNeighbourShades(tile, tileShade, neighbourShades);
 						obstacleShade = tileShade;
 						if (_showObstacles)
 						{
@@ -931,6 +1059,7 @@ void Map::drawTerrain(Surface *surface)
 					else
 					{
 						tileShade = 16;
+						smoothTile = false;
 						obstacleShade = 16;
 					}
 
@@ -941,9 +1070,9 @@ void Map::drawTerrain(Surface *surface)
 					if (tmpSurface)
 					{
 						if (tile->getObstacle(O_FLOOR))
-							Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_FLOOR), obstacleShade, false, _nvColor);
+							drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_FLOOR), obstacleShade, false, false);
 						else
-							Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_FLOOR), tileShade, false, _nvColor);
+							drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_FLOOR), tileShade, false, false);
 					}
 					drawMovementArea(surface, tile, screenPosition);
 
@@ -1003,9 +1132,9 @@ void Map::drawTerrain(Surface *surface)
 						{
 							int wallShade = getWallShade(O_WESTWALL, tile);
 							if (tile->getObstacle(O_WESTWALL))
-								Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_WESTWALL), obstacleShade, false, _nvColor);
+								drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_WESTWALL), obstacleShade, false, false);
 							else
-								Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_WESTWALL), wallShade, false, _nvColor);
+								drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_WESTWALL), wallShade, false, false);
 						}
 						// Draw north wall
 						tmpSurface = tile->getSprite(O_NORTHWALL);
@@ -1013,9 +1142,9 @@ void Map::drawTerrain(Surface *surface)
 						{
 							int wallShade = getWallShade(O_NORTHWALL, tile);
 							if (tile->getObstacle(O_NORTHWALL))
-								Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_NORTHWALL), obstacleShade, bool(tile->getSprite(O_WESTWALL)), _nvColor);
+								drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_NORTHWALL), obstacleShade, bool(tile->getSprite(O_WESTWALL)), false);
 							else
-								Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_NORTHWALL), wallShade, bool(tile->getSprite(O_WESTWALL)), _nvColor);
+								drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_NORTHWALL), wallShade, bool(tile->getSprite(O_WESTWALL)), false);
 						}
 						// Draw object
 						tmpSurface = tile->getSprite(O_OBJECT);
@@ -1024,9 +1153,9 @@ void Map::drawTerrain(Surface *surface)
 							if (tile->isBackTileObject(O_OBJECT))
 							{
 								if (tile->getObstacle(O_OBJECT))
-									Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_OBJECT), obstacleShade, false, _nvColor);
+									drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_OBJECT), obstacleShade, false, true);
 								else
-									Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_OBJECT), tileShade, false, _nvColor);
+									drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_OBJECT), tileShade, false, true);
 							}
 						}
 						// draw an item on top of the floor (if any)
@@ -1312,9 +1441,9 @@ void Map::drawTerrain(Surface *surface)
 							if (!tile->isBackTileObject(O_OBJECT))
 							{
 								if (tile->getObstacle(O_OBJECT))
-									Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_OBJECT), obstacleShade, false, _nvColor);
+									drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_OBJECT), obstacleShade, false, true);
 								else
-									Surface::blitRaw(surface, tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_OBJECT), tileShade, false, _nvColor);
+									drawTerrainPart(tmpSurface, screenPosition.x, screenPosition.y - tile->getYOffset(O_OBJECT), tileShade, false, true);
 							}
 						}
 					}

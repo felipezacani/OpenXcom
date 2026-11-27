@@ -1075,6 +1075,32 @@ void Surface::blitRaw(SurfaceRaw<Uint8> destSurf, SurfaceRaw<const Uint8> srcSur
 }
 
 /**
+ * Specific blit function to blit battlescape terrain data with a separate shade for each pixel.
+ * @param shadeMap shade of each source pixel, the same size as the source.
+ */
+void Surface::blitRaw(SurfaceRaw<Uint8> destSurf, SurfaceRaw<const Uint8> srcSurf, SurfaceRaw<const Uint8> shadeMap, int x, int y, bool half, int newBaseColor)
+{
+	ShaderMove<const Uint8> src(srcSurf, x, y);
+	ShaderMove<const Uint8> shade(shadeMap, x, y);
+	if (half)
+	{
+		GraphSubset g = src.getDomain();
+		g.beg_x = g.end_x/2;
+		src.setDomain(g);
+	}
+	if (newBaseColor)
+	{
+		--newBaseColor;
+		newBaseColor <<= 4;
+		ShaderDraw<helper::ColorReplace>(ShaderSurface(destSurf), src, shade, ShaderScalar(newBaseColor));
+	}
+	else
+	{
+		ShaderDraw<helper::StandardShade>(ShaderSurface(destSurf), src, shade);
+	}
+}
+
+/**
  * Specific blit function to blit battlescape terrain data in different shades in a fast way.
  * Notice there is no surface locking here - you have to make sure you lock the surface yourself
  * at the start of blitting and unlock it when done.
