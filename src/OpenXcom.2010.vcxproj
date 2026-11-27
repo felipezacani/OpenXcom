@@ -490,6 +490,7 @@
     <ClCompile Include="Engine\Font.cpp" />
     <ClCompile Include="Engine\Game.cpp" />
     <ClCompile Include="Engine\GMCat.cpp" />
+    <ClCompile Include="Engine\GPUOutput.cpp" />
     <ClCompile Include="Engine\InteractiveSurface.cpp" />
     <ClCompile Include="Engine\Language.cpp">
       <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
@@ -976,6 +977,7 @@
     <ClInclude Include="Engine\Functions.h" />
     <ClInclude Include="Engine\Game.h" />
     <ClInclude Include="Engine\GMCat.h" />
+    <ClInclude Include="Engine\GPUOutput.h" />
     <ClInclude Include="Engine\GraphSubset.h" />
     <ClInclude Include="Engine\HelperMeta.h" />
     <ClInclude Include="Engine\InteractiveSurface.h" />

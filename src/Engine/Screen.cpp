@@ -138,7 +138,7 @@ bool Screen::openWindow(int width, int height)
 		}
 		else
 		{
-			_renderer = SDL_CreateRenderer(_window, NULL);
+			createRenderer();
 		}
 		if (!_glContext && !_renderer)
 		{
@@ -170,6 +170,7 @@ bool Screen::openWindow(int width, int height)
  */
 void Screen::closeWindow()
 {
+	_gpuOutput.term();
 	SDL_DestroyTexture(_texture);
 	SDL_DestroyRenderer(_renderer);
 	if (_glContext)
@@ -183,6 +184,51 @@ void Screen::closeWindow()
 	_glContext = 0;
 	_window = 0;
 	_screen = 0;
+}
+
+/**
+ * Creates the renderer for the window. SDL's GPU renderer comes first, since it can run
+ * the frame shader; if it isn't available the default renderer is used instead.
+ * @return True if a renderer was created.
+ */
+bool Screen::createRenderer()
+{
+	SDL_PropertiesID props = SDL_CreateProperties();
+	SDL_SetPointerProperty(props, SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, _window);
+	SDL_SetStringProperty(props, SDL_PROP_RENDERER_CREATE_NAME_STRING, SDL_GPU_RENDERER);
+	SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_SPIRV_BOOLEAN, true);
+	SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_DXIL_BOOLEAN, true);
+	SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_MSL_BOOLEAN, true);
+	_renderer = SDL_CreateRendererWithProperties(props);
+	SDL_DestroyProperties(props);
+
+	if (_renderer)
+	{
+		if (_gpuOutput.init(_renderer))
+		{
+			Log(LOG_INFO) << "Using the GPU renderer with the frame shader.";
+		}
+		else
+		{
+			Log(LOG_WARNING) << "Couldn't set up the GPU frame shader: " << SDL_GetError();
+		}
+	}
+	else
+	{
+		Log(LOG_INFO) << "GPU renderer not available: " << SDL_GetError();
+		_renderer = SDL_CreateRenderer(_window, NULL);
+	}
+	return _renderer != 0;
+}
+
+/**
+ * Checks if frames go through the GPU output: the GPU renderer is running its shader
+ * and no OpenGL or CPU scaler has been chosen, as those need the CPU path.
+ * @return True if the GPU output draws the frames.
+ */
+bool Screen::useGPUOutput() const
+{
+	return _renderer && _gpuOutput.isReady() && _bpp == 8 && !Options::useScaleFilter;
 }
 
 /**
@@ -291,7 +337,11 @@ void Screen::flip()
 		_pushPalette = false;
 	}
 
-	if (getWidth() != _baseWidth || getHeight() != _baseHeight || useOpenGL())
+	if (useGPUOutput())
+	{
+		// the GPU scales the frame itself
+	}
+	else if (getWidth() != _baseWidth || getHeight() != _baseHeight || useOpenGL())
 	{
 		Zoom::flipWithZoom(_surface.get(), _screen, _topBlackBand, _bottomBlackBand, _leftBlackBand, _rightBlackBand, &glOutput);
 	}
@@ -313,7 +363,22 @@ void Screen::flip()
 
 
 
-	if (_renderer)
+	if (useGPUOutput())
+	{
+		const SDL_FRect area = {
+			(float)_leftBlackBand,
+			(float)_topBlackBand,
+			(float)(getWidth() - _leftBlackBand - _rightBlackBand),
+			(float)(getHeight() - _topBlackBand - _bottomBlackBand) };
+		if (!SDL_SetRenderDrawColor(_renderer, 0, 0, 0, 255) ||
+			!SDL_RenderClear(_renderer) ||
+			!_gpuOutput.draw(_surface.get(), SDL_GetSurfacePalette(_screen), area) ||
+			!SDL_RenderPresent(_renderer))
+		{
+			throw Exception(SDL_GetError());
+		}
+	}
+	else if (_renderer)
 	{
 		if (!SDL_UpdateTexture(_texture, NULL, _screen->pixels, _screen->pitch) ||
 			!SDL_RenderTexture(_renderer, _texture, NULL, NULL) ||
@@ -626,6 +691,11 @@ void Screen::screenshot(const std::string &filename) const
 	}
 	else
 	{
+		if (useGPUOutput())
+		{
+			// the GPU output doesn't fill the window-sized buffer, so scale the frame into it now
+			Zoom::flipWithZoom(_surface.get(), _screen, _topBlackBand, _bottomBlackBand, _leftBlackBand, _rightBlackBand, nullptr);
+		}
 		SDL_BlitSurface(_screen, 0, screenshot, 0);
 	}
 	std::vector<unsigned char> out;

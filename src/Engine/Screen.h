@@ -20,6 +20,7 @@
 #include <SDL3/SDL.h>
 #include <string>
 #include "OpenGL.h"
+#include "GPUOutput.h"
 #include "Surface.h"
 
 namespace OpenXcom
@@ -54,6 +55,7 @@ private:
 	bool _pushPalette;
 	bool _flickerFix;
 	OpenGL glOutput;
+	GPUOutput _gpuOutput;
 	Surface::UniqueBufferPtr _buffer;
 	Surface::UniqueSurfacePtr _surface;
 	/// Sets the _flags and _bpp variables based on game options; needed in more than one place now
@@ -64,6 +66,10 @@ private:
 	void closeWindow();
 	/// Creates the window-sized buffer and its texture.
 	bool createScreenBuffer();
+	/// Creates the renderer for the window, preferring SDL's GPU renderer.
+	bool createRenderer();
+	/// Checks if frames go through the GPU output instead of being scaled on the CPU.
+	bool useGPUOutput() const;
 public:
 	static const int ORIGINAL_WIDTH;
 	static const int ORIGINAL_HEIGHT;

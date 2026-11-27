@@ -251,6 +251,9 @@
     <ClCompile Include="Engine\GMCat.cpp">
       <Filter>Engine</Filter>
     </ClCompile>
+    <ClCompile Include="Engine\GPUOutput.cpp">
+      <Filter>Engine</Filter>
+    </ClCompile>
     <ClCompile Include="Engine\CatFile.cpp">
       <Filter>Engine</Filter>
     </ClCompile>
@@ -1497,6 +1500,9 @@
       <Filter>Engine</Filter>
     </ClInclude>
     <ClInclude Include="Engine\GMCat.h">
+      <Filter>Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="Engine\GPUOutput.h">
       <Filter>Engine</Filter>
     </ClInclude>
     <ClInclude Include="Engine\CatFile.h">
