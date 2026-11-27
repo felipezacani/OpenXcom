@@ -271,8 +271,10 @@ bool GPUOutput::draw(SDL_Surface *frame, SDL_Palette *palette, const SDL_FRect &
 		{
 			return false;
 		}
+		// the time drives the heat haze; it wraps around before floats lose precision
+		const float time = (SDL_GetTicks() % 1000000) / 1000.0f;
 		uniforms = {
-			{ (float)frame->w, (float)frame->h, 1.0f, 0.0f },
+			{ (float)frame->w, (float)frame->h, 1.0f, time },
 			{ (float)light->mapX, (float)light->mapY, (float)light->map->w, (float)light->map->h },
 			{ light->tileX, light->tileY, light->tileHalfWidth, light->tileHalfHeight },
 			{ (float)light->tilesX, (float)light->tilesY, 0.0f, 0.0f } };

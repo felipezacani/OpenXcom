@@ -683,6 +683,7 @@ const LightColor FLASH_COLORS[] =
  * Works out the colour of the light on each tile of the viewed level, for the GPU output to tint the map with.
  * Each steady light layer has its own colour, and the brighter a layer is on a tile the more its colour counts there.
  * Flashes are added on top as a glow instead, so they show up even in daylight.
+ * Also records which tiles shine, for bloom, and which burn, for heat haze.
  * Night vision shows the map in its own colour, so it gets no tint, and neither does the CPU output.
  */
 void Map::updateLightOverlay()
@@ -728,17 +729,22 @@ void Map::updateLightOverlay()
 			add(tile->getLight(LL_ITEMS), ITEM_COLOR);
 			add(tile->getLight(LL_UNITS), UNIT_COLOR);
 
+			// fires, lamps and flares shine with bloom, which falls off quickly away from them
+			const float shine = std::max(tile->getLight(LL_FIRE), tile->getLight(LL_ITEMS)) / 15.0f;
+
 			Uint8 *tint = &_lightTints[(y * sizeX + x) * 4];
 			tint[0] = (Uint8)(r / total * 255);
 			tint[1] = (Uint8)(g / total * 255);
 			tint[2] = (Uint8)(b / total * 255);
-			tint[3] = 255;
+			tint[3] = (Uint8)(std::pow(std::min(1.0f, shine), 6.0f) * 255);
+
+			Uint8 *glow = &_lightGlows[(y * sizeX + x) * 4];
+			glow[3] = tile->getFire() ? 255 : 0;
 
 			if (_flashLightOn && _flashLight[index])
 			{
 				const LightColor &color = FLASH_COLORS[_flashColor[index]];
 				const float strength = std::min(1.0f, _flashLight[index] / 15.0f);
-				Uint8 *glow = &_lightGlows[(y * sizeX + x) * 4];
 				glow[0] = (Uint8)(color.r * strength * 255);
 				glow[1] = (Uint8)(color.g * strength * 255);
 				glow[2] = (Uint8)(color.b * strength * 255);

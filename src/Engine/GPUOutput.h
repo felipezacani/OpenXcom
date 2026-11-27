@@ -36,9 +36,11 @@ struct LightOverlay
 	float tileX, tileY;
 	/// Half a tile's width and height on screen.
 	float tileHalfWidth, tileHalfHeight;
-	/// Colour of the steady light on each tile of the viewed level, as RGBA bytes, row by row.
+	/// Colour of the steady light on each tile of the viewed level, as RGBA bytes, row by row;
+	/// alpha is how strongly the tile shines, for bloom.
 	const std::vector<Uint8> *tints;
-	/// Colour and strength of the flashes on each tile, added to the tint, in the same layout.
+	/// Colour and strength of the flashes on each tile, added to the tint, in the same layout;
+	/// alpha is the heat of fires, for the haze above them.
 	const std::vector<Uint8> *glows;
 	/// Map size in tiles.
 	int tilesX, tilesY;
