@@ -31,6 +31,7 @@
 #include "../Interface/TextButton.h"
 #include "../Interface/TextList.h"
 #include "../Interface/Window.h"
+#include "../Mod/Unit.h"
 #include "../Savegame/BattleUnit.h"
 #include "../Savegame/SavedBattleGame.h"
 #include "../Savegame/SavedGame.h"
@@ -112,7 +113,7 @@ TargetListState::TargetListState(BattlescapeState *parent, std::vector<BattleUni
 	for (auto* target : _targets)
 	{
 		int distance = std::lround(Position::distance(from, target->getPosition()));
-		_lstTargets->addRow(2, target->getName(_game->getLanguage()).c_str(), std::to_string(distance).c_str());
+		_lstTargets->addRow(2, getTargetName(target).c_str(), std::to_string(distance).c_str());
 	}
 	_lstTargets->addRow(1, tr("STR_FREE_AIM").c_str());
 	_lstTargets->onMouseClick((ActionHandler)&TargetListState::lstTargetsClick);
@@ -121,6 +122,26 @@ TargetListState::TargetListState(BattlescapeState *parent, std::vector<BattleUni
 	_btnCancel->setText(tr("STR_CANCEL_UC"));
 	_btnCancel->onMouseClick((ActionHandler)&TargetListState::btnCancelClick);
 	_btnCancel->onKeyboardPress((ActionHandler)&TargetListState::btnCancelClick, Options::keyCancel);
+}
+
+/**
+ * Gets what the player knows to call a target, like the alien inventory
+ * does: an alien's race, as its rank takes a mind probe to learn, unless
+ * the mod shows full names; civilians and soldiers go by their names.
+ * @param target The unit.
+ * @return The name.
+ */
+std::string TargetListState::getTargetName(BattleUnit *target) const
+{
+	if (target->getOriginalFaction() == FACTION_NEUTRAL)
+	{
+		return tr(target->getType());
+	}
+	if (target->getUnitRules() && !target->getUnitRules()->getShowFullNameInAlienInventory(_game->getMod()))
+	{
+		return tr(target->getUnitRules()->getRace());
+	}
+	return target->getName(_game->getLanguage());
 }
 
 /**
@@ -168,11 +189,13 @@ void TargetListState::lstTargetsClick(Action *)
 	_game->popState();
 	if (row < _targets.size())
 	{
+		parent->setControllerTarget(_targets[row]);
 		parent->getBattleGame()->primaryAction(_targets[row]->getPosition());
 	}
 	else
 	{
 		BattleUnit *aimed = _aimed ? _aimed : _game->getSavedGame()->getSavedBattle()->getSelectedUnit();
+		parent->setControllerTarget(0);
 		parent->aimMarkerAt(aimed->getPosition());
 	}
 }

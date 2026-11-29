@@ -115,10 +115,12 @@ private:
 	MovementAreaKey _movementAreaKey;
 	float _cameraScrollX, _cameraScrollY, _markerX, _markerY;
 	const BattleUnit *_markerUnit;
-	BattleUnit *_unitBeforeFreeCursor;
+	BattleUnit *_unitBeforeFreeCursor, *_controllerTarget;
 	Position _markerTile;
 	Uint64 _lastControllerThink;
-	bool _leftTriggerPulled, _rightTriggerPulled, _wasTargeting, _markerPreviewed, _toolbarFocus;
+	bool _leftTriggerPulled, _rightTriggerPulled, _wasTargeting, _wasBusy, _markerPreviewed, _toolbarFocus;
+	/// Aims at the controller's target again after a shot, or picks another once it's down.
+	void aimAtControllerTarget();
 	/// Outlines how far the selected unit can move, when that changes.
 	void updateMovementArea();
 	/// Uses a hand item like clicking it, with the controller focus in its menu.
@@ -176,6 +178,8 @@ public:
 	ControllerHelp getControllerHelp() const override;
 	/// Moves the destination marker to a tile, to aim from there.
 	void aimMarkerAt(Position tile);
+	/// Aims at a unit picked from the target list, and again after each shot.
+	void setControllerTarget(BattleUnit *target);
 	/// Handler for moving mouse over the map.
 	void mapOver(Action *action);
 	/// Handler for pressing the map.

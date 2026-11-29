@@ -584,7 +584,12 @@ void Game::handleGamepadEvent(const SDL_Event &event)
 			}
 			if (event.gbutton.button == SDL_GAMEPAD_BUTTON_SOUTH)
 			{
-				sendControllerClick(SDL_GAMEPAD_BUTTON_SOUTH, down);
+				// Continue past a screen any press closes, like the next turn's, unless
+				// the focus was moved onto one of its buttons, without needing the cursor
+				if (_states.back()->continuesOnAnyPress() && !(isControllerFocusShown() && _states.back()->getControllerFocus()))
+					sendControllerKey(Options::keyOk, down);
+				else
+					sendControllerClick(SDL_GAMEPAD_BUTTON_SOUTH, down);
 			}
 			else if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)
 			{

@@ -80,6 +80,8 @@ public:
 	void init() override;
 	/// Handler for clicking anything.
 	void handle(Action *action) override;
+	/// Any key or click closes the window.
+	bool continuesOnAnyPress() const override { return true; }
 	/// Handles the timer.
 	void think() override;
 	/// Closes the window.

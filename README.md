@@ -88,7 +88,11 @@ In battle:
 | Options | Options menu |
 
 Aimed actions open a list of the visible targets, with free aiming as a
-fallback, and the area a soldier can reach is outlined on the map.
+fallback, and the area a soldier can reach is outlined on the map. After a
+shot, Cross fires at the same target again; the list opens again once it's
+down, and Circle cancels the aim to pick another. The list names aliens by
+race only, as their rank takes a mind probe to learn. Cross also continues
+past the next turn's screen.
 
 In the inventory, the D-pad moves item by item. Cross picks an item up; while
 it's held, left / right cycle through the places it can go, the weapons it

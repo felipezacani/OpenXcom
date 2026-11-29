@@ -128,6 +128,8 @@ public:
 	virtual bool cyclesFocusWithShoulders() const { return true; }
 	/// Gets the mouse button a controller button clicks at the cursor with.
 	virtual Uint8 getCursorClick(SDL_GamepadButton button) const;
+	/// Checks if any key or click continues past this state, wherever the cursor is.
+	virtual bool continuesOnAnyPress() const { return false; }
 	/// Gets the elements the controller focus can move between.
 	virtual std::vector<InteractiveSurface*> getControllerFocusCandidates() const;
 	/// Gets the controller buttons and what they do on this state.

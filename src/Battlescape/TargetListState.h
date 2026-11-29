@@ -47,6 +47,8 @@ private:
 	unsigned int _selectedRow;
 	BattleUnit *_aimed;
 
+	/// Gets what the player knows to call a target, without an alien's rank.
+	std::string getTargetName(BattleUnit *target) const;
 	/// Aims at a target, showing it and the chance to hit it.
 	void aimAt(BattleUnit *target);
 public:

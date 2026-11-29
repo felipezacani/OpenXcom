@@ -119,8 +119,8 @@ BattlescapeState::BattlescapeState() :
 	_totalMouseMoveX(0), _totalMouseMoveY(0), _mouseMovedOverThreshold(0), _mouseOverIcons(false),
 	_autosave(0),
 	_numberOfDirectlyVisibleUnits(0), _numberOfEnemiesTotal(0), _numberOfEnemiesTotalPlusWounded(0),
-	_cameraScrollX(0), _cameraScrollY(0), _markerX(0), _markerY(0), _markerUnit(0), _unitBeforeFreeCursor(0), _lastControllerThink(0),
-	_leftTriggerPulled(false), _rightTriggerPulled(false), _wasTargeting(false), _markerPreviewed(false), _toolbarFocus(false)
+	_cameraScrollX(0), _cameraScrollY(0), _markerX(0), _markerY(0), _markerUnit(0), _unitBeforeFreeCursor(0), _controllerTarget(0), _lastControllerThink(0),
+	_leftTriggerPulled(false), _rightTriggerPulled(false), _wasTargeting(false), _wasBusy(false), _markerPreviewed(false), _toolbarFocus(false)
 {
 	_save = _game->getSavedGame()->getSavedBattle();
 
@@ -902,6 +902,16 @@ void BattlescapeState::think()
 				}
 			}
 			_wasTargeting = targeting;
+			if (!targeting)
+			{
+				_controllerTarget = 0;
+			}
+			bool busy = _battleGame->isBusy();
+			if (_wasBusy && !busy)
+			{
+				aimAtControllerTarget();
+			}
+			_wasBusy = busy;
 			if (popped)
 			{
 				_battleGame->handleNonTargetAction();
@@ -1065,6 +1075,44 @@ void BattlescapeState::aimMarkerAt(Position tile)
 	_markerX = tile.x + 0.5f;
 	_markerY = tile.y + 0.5f;
 	moveMarker(tile);
+}
+
+/**
+ * Aims at a unit picked from the target list. The aim stays after a shot,
+ * so the next Cross shoots it again, until it's down or the aim is cancelled.
+ * @param target The unit, or 0 to stop following one.
+ */
+void BattlescapeState::setControllerTarget(BattleUnit *target)
+{
+	_controllerTarget = target;
+	if (target)
+	{
+		aimMarkerAt(target->getPosition());
+	}
+}
+
+/**
+ * Once a shot is over, puts the marker back on the target the controller
+ * picked, as the camera may have followed the shot. With the target down
+ * or out of sight, the target list opens again to pick another.
+ */
+void BattlescapeState::aimAtControllerTarget()
+{
+	if (!_controllerTarget || !_battleGame->getCurrentAction()->targeting || !_game->isControllerActive())
+	{
+		return;
+	}
+	if (!_controllerTarget->isOut() && _controllerTarget->getVisible())
+	{
+		aimMarkerAt(_controllerTarget->getPosition());
+		return;
+	}
+	_controllerTarget = 0;
+	std::vector<BattleUnit*> targets = TargetListState::findTargets(_save);
+	if (!targets.empty())
+	{
+		_game->pushState(new TargetListState(this, std::move(targets)));
+	}
 }
 
 /**
